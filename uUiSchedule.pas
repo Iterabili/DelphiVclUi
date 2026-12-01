@@ -62,6 +62,8 @@ type
     FSpanHours: Double;
     FMinSpanHours: Double;
     FMaxSpanHours: Double;
+    FShowColorBar: Boolean;
+    FMarksAtTop: Boolean;
     FSnapMinutes: Integer;
     FConflictGap: TDateTime;
     FUpdateCount: Integer;
@@ -85,6 +87,8 @@ type
     FOnViewChange: TNotifyEvent;
     procedure SetStartTime(const AValue: TDateTime);
     procedure SetSpanHours(const AValue: Double);
+    procedure SetShowColorBar(const AValue: Boolean);
+    procedure SetMarksAtTop(const AValue: Boolean);
     function GetItem(const AIndex: Integer): TUiScheduleItem;
     function GetItemCount: Integer;
     function GetColumnCount: Integer;
@@ -157,12 +161,14 @@ type
     property Anchors;
     property ConflictGap: TDateTime read FConflictGap write FConflictGap;
     property Font;
+    property MarksAtTop: Boolean read FMarksAtTop write SetMarksAtTop default False;
     property MaxSpanHours: Double read FMaxSpanHours write FMaxSpanHours;
     property MinSpanHours: Double read FMinSpanHours write FMinSpanHours;
     property ParentFont;
     property SnapMinutes: Integer read FSnapMinutes write FSnapMinutes default 15;
     property SpanHours: Double read FSpanHours write SetSpanHours;
     property StartTime: TDateTime read FStartTime write SetStartTime;
+    property ShowColorBar: Boolean read FShowColorBar write SetShowColorBar default True;
     property TabStop default True;
     property Visible;
     property OnItemChange: TUiScheduleChangeEvent read FOnItemChange write FOnItemChange;
@@ -213,6 +219,8 @@ begin
   FSpanHours := 16;
   FMinSpanHours := 3;
   FMaxSpanHours := 48;
+  FShowColorBar := True;
+  FMarksAtTop := False;
   FSnapMinutes := 15;
   FStartTime := Trunc(Now);
   FSelectColumn := -1;
@@ -351,6 +359,22 @@ begin
     Exit;
   FSpanHours := vValue;
   DoViewChange;
+end;
+
+procedure TUiSchedule.SetShowColorBar(const AValue: Boolean);
+begin
+  if FShowColorBar = AValue then
+    Exit;
+  FShowColorBar := AValue;
+  Changed;
+end;
+
+procedure TUiSchedule.SetMarksAtTop(const AValue: Boolean);
+begin
+  if FMarksAtTop = AValue then
+    Exit;
+  FMarksAtTop := AValue;
+  Changed;
 end;
 
 procedure TUiSchedule.ZoomBy(const AFactor: Double);
@@ -992,7 +1016,7 @@ procedure TUiSchedule.PaintBlock(const ACanvas: TCanvas; const ARect: TRect; con
 var
   vFill, vBorder, vBar, vText, vMuted: TColor;
   vInner, vLine, vBarRect: TRect;
-  vTextHeight, vSmallHeight, vMarksWidth, vBorderWidth, vInset, vBarWidth: Integer;
+  vTextHeight, vSmallHeight, vMarksWidth, vMarksHeight, vBorderWidth, vInset, vBarWidth: Integer;
   vLines: TStringList;
   vTime, vLineText, vPart, vDrawText: string;
   vWrapped: TArray<string>;
@@ -1009,6 +1033,14 @@ begin
   begin
     vInset := ScaleValue(12);
     vBarWidth := ScaleValue(4);
+  end;
+  if not FShowColorBar then
+  begin
+    if vNarrow then
+      vInset := ScaleValue(6)
+    else
+      vInset := ScaleValue(8);
+    vBarWidth := 0;
   end;
   vBorderWidth := 1;
   vBar := AItem.Color;
@@ -1055,10 +1087,13 @@ begin
     end;
 
   DrawRounded(ACanvas, ARect, ScaleValue(8), vFill, vBorder, vBorderWidth);
-  vBarRect := Rect(ARect.Left + ScaleValue(2), ARect.Top + ScaleValue(3), ARect.Left + ScaleValue(2) + vBarWidth,
-    ARect.Bottom - ScaleValue(3));
-  if vBarRect.Bottom > vBarRect.Top + ScaleValue(4) then
-    DrawRounded(ACanvas, vBarRect, ScaleValue(2), vBar, vBar);
+  if FShowColorBar then
+  begin
+    vBarRect := Rect(ARect.Left + ScaleValue(2), ARect.Top + ScaleValue(3),
+      ARect.Left + ScaleValue(2) + vBarWidth, ARect.Bottom - ScaleValue(3));
+    if vBarRect.Bottom > vBarRect.Top + ScaleValue(4) then
+      DrawRounded(ACanvas, vBarRect, ScaleValue(2), vBar, vBar);
+  end;
 
   vInner := Rect(ARect.Left + vInset, ARect.Top + ScaleValue(4), ARect.Right - ScaleValue(4),
     ARect.Bottom - ScaleValue(3));
@@ -1069,14 +1104,25 @@ begin
   try
     ACanvas.Brush.Style := bsClear;
     vMarksWidth := 0;
+    vMarksHeight := 0;
     if AItem.Marks <> '' then
     begin
       ACanvas.Font.Assign(Font);
       ACanvas.Font.Name := UiIconFontName;
       ACanvas.Font.Size := Max(1, Font.Size - 2);
       ACanvas.Font.Color := vMuted;
-      vMarksWidth := ACanvas.TextWidth(AItem.Marks) + ScaleValue(6);
-      ACanvas.TextOut(vInner.Right - vMarksWidth + ScaleValue(6), vInner.Top + ScaleValue(2), AItem.Marks);
+      if FMarksAtTop then
+      begin
+        vMarksHeight := ACanvas.TextHeight('Wg') + ScaleValue(4);
+        ACanvas.TextOut(vInner.Left + (vInner.Width - ACanvas.TextWidth(AItem.Marks)) div 2,
+          vInner.Top + ScaleValue(1), AItem.Marks);
+        Inc(vInner.Top, vMarksHeight);
+      end
+      else
+      begin
+        vMarksWidth := ACanvas.TextWidth(AItem.Marks) + ScaleValue(6);
+        ACanvas.TextOut(vInner.Right - vMarksWidth + ScaleValue(6), vInner.Top + ScaleValue(2), AItem.Marks);
+      end;
     end;
 
     ACanvas.Font.Assign(Font);
