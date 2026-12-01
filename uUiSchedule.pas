@@ -28,6 +28,8 @@ type
     const AAnchorColumn: Integer): TArray<Integer>;
 
   TUiScheduleDrag = (usgNone, usgPendingItem, usgPendingSelect, usgMove, usgResizeTop, usgResizeBottom, usgSelect);
+  TUiScheduleAxis = (usaTime, usaColumns);
+  TUiScheduleAxes = set of TUiScheduleAxis;
 
   TUiScheduleGroup = record
     Caption: string;
@@ -64,6 +66,8 @@ type
     FMaxSpanHours: Double;
     FShowColorBar: Boolean;
     FMarksAtTop: Boolean;
+    FMoveAxes: TUiScheduleAxes;
+    FAllowTimeResize: Boolean;
     FSnapMinutes: Integer;
     FConflictGap: TDateTime;
     FUpdateCount: Integer;
@@ -89,6 +93,8 @@ type
     procedure SetSpanHours(const AValue: Double);
     procedure SetShowColorBar(const AValue: Boolean);
     procedure SetMarksAtTop(const AValue: Boolean);
+    procedure SetMoveAxes(const AValue: TUiScheduleAxes);
+    procedure SetAllowTimeResize(const AValue: Boolean);
     function GetItem(const AIndex: Integer): TUiScheduleItem;
     function GetItemCount: Integer;
     function GetColumnCount: Integer;
@@ -164,7 +170,9 @@ type
     property MarksAtTop: Boolean read FMarksAtTop write SetMarksAtTop default False;
     property MaxSpanHours: Double read FMaxSpanHours write FMaxSpanHours;
     property MinSpanHours: Double read FMinSpanHours write FMinSpanHours;
+    property MoveAxes: TUiScheduleAxes read FMoveAxes write SetMoveAxes default [usaTime, usaColumns];
     property ParentFont;
+    property AllowTimeResize: Boolean read FAllowTimeResize write SetAllowTimeResize default True;
     property SnapMinutes: Integer read FSnapMinutes write FSnapMinutes default 15;
     property SpanHours: Double read FSpanHours write SetSpanHours;
     property StartTime: TDateTime read FStartTime write SetStartTime;
@@ -221,6 +229,8 @@ begin
   FMaxSpanHours := 48;
   FShowColorBar := True;
   FMarksAtTop := False;
+  FMoveAxes := [usaTime, usaColumns];
+  FAllowTimeResize := True;
   FSnapMinutes := 15;
   FStartTime := Trunc(Now);
   FSelectColumn := -1;
@@ -374,6 +384,22 @@ begin
   if FMarksAtTop = AValue then
     Exit;
   FMarksAtTop := AValue;
+  Changed;
+end;
+
+procedure TUiSchedule.SetMoveAxes(const AValue: TUiScheduleAxes);
+begin
+  if FMoveAxes = AValue then
+    Exit;
+  FMoveAxes := AValue;
+  Changed;
+end;
+
+procedure TUiSchedule.SetAllowTimeResize(const AValue: Boolean);
+begin
+  if FAllowTimeResize = AValue then
+    Exit;
+  FAllowTimeResize := AValue;
   Changed;
 end;
 
@@ -1280,8 +1306,11 @@ begin
   if SegmentAt(X, Y, vSegment) then
   begin
     vHover := vSegment.Item;
-    if not vSegment.Item.Faded and ((Abs(Y - vSegment.Rect.Top) <= vEdge) or (Abs(Y - vSegment.Rect.Bottom) <= vEdge)) then
+    if not vSegment.Item.Faded and FAllowTimeResize and
+      ((Abs(Y - vSegment.Rect.Top) <= vEdge) or (Abs(Y - vSegment.Rect.Bottom) <= vEdge)) then
       vCursor := crSizeNS
+    else if (usaColumns in FMoveAxes) and not (usaTime in FMoveAxes) then
+      vCursor := crSizeWE
     else
       vCursor := crHandPoint;
   end;
@@ -1351,9 +1380,9 @@ begin
     vEdge := ScaleValue(6);
     if not FDragItem.Faded then
     begin
-      if Abs(Y - vSegment.Rect.Top) <= vEdge then
+      if FAllowTimeResize and (Abs(Y - vSegment.Rect.Top) <= vEdge) then
         FDragAnchor := -2
-      else if Abs(Y - vSegment.Rect.Bottom) <= vEdge then
+      else if FAllowTimeResize and (Abs(Y - vSegment.Rect.Bottom) <= vEdge) then
         FDragAnchor := -3;
     end;
   end
@@ -1373,7 +1402,16 @@ var
   vCanDrag: Boolean;
 begin
   inherited;
-  vCanDrag := (Abs(X - FDragOrigin.X) > ScaleValue(4)) or (Abs(Y - FDragOrigin.Y) > ScaleValue(4));
+  if FDrag = usgPendingItem then
+  begin
+    if FDragAnchor in [-2, -3] then
+      vCanDrag := FAllowTimeResize and (Abs(Y - FDragOrigin.Y) > ScaleValue(4))
+    else
+      vCanDrag := ((usaColumns in FMoveAxes) and (Abs(X - FDragOrigin.X) > ScaleValue(4))) or
+        ((usaTime in FMoveAxes) and (Abs(Y - FDragOrigin.Y) > ScaleValue(4)));
+  end
+  else
+    vCanDrag := (Abs(X - FDragOrigin.X) > ScaleValue(4)) or (Abs(Y - FDragOrigin.Y) > ScaleValue(4));
   if (FDrag = usgPendingItem) and vCanDrag and not FDragItem.Faded and Assigned(FOnItemChange) then
   begin
     if FDragAnchor = -2 then
@@ -1391,22 +1429,33 @@ begin
   case FDrag of
     usgMove:
       begin
-        vDelta := SnapTime(YToTime(Y) - FDragTimeOrigin);
-        FDragStart := FDragItem.StartTime + vDelta;
-        FDragEnd := FDragItem.EndTime + vDelta;
-        vColumn := ColumnAt(X);
-        if (vColumn >= 0) and (vColumn <> FDragColumnOrigin) then
+        if usaTime in FMoveAxes then
         begin
-          FDragAnchor := vColumn;
-          if Assigned(FResolveColumns) then
-            FDragColumns := FResolveColumns(FDragItem, vColumn)
-          else
-            FDragColumns := TArray<Integer>.Create(vColumn);
+          vDelta := SnapTime(YToTime(Y) - FDragTimeOrigin);
+          FDragStart := FDragItem.StartTime + vDelta;
+          FDragEnd := FDragItem.EndTime + vDelta;
         end
-        else if vColumn = FDragColumnOrigin then
+        else
         begin
-          FDragAnchor := FDragColumnOrigin;
-          FDragColumns := Copy(FDragItem.Columns);
+          FDragStart := FDragItem.StartTime;
+          FDragEnd := FDragItem.EndTime;
+        end;
+        if usaColumns in FMoveAxes then
+        begin
+          vColumn := ColumnAt(X);
+          if (vColumn >= 0) and (vColumn <> FDragColumnOrigin) then
+          begin
+            FDragAnchor := vColumn;
+            if Assigned(FResolveColumns) then
+              FDragColumns := FResolveColumns(FDragItem, vColumn)
+            else
+              FDragColumns := TArray<Integer>.Create(vColumn);
+          end
+          else if vColumn = FDragColumnOrigin then
+          begin
+            FDragAnchor := FDragColumnOrigin;
+            FDragColumns := Copy(FDragItem.Columns);
+          end;
         end;
         Invalidate;
       end;
