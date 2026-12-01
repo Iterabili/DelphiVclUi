@@ -6,11 +6,16 @@ uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, ExtCtrls, Generics.Collections, Generics.Defaults;
 
 type
+  TUiScheduleAxis = (usaTime, usaColumns);
+  TUiScheduleAxes = set of TUiScheduleAxis;
+
   TUiScheduleItem = class
   public
     StartTime: TDateTime;
     EndTime: TDateTime;
     Columns: TArray<Integer>;
+    MoveAxes: TUiScheduleAxes;
+    ResizeAxes: TUiScheduleAxes;
     Color: TColor;
     Title: string;
     Details: string;
@@ -18,6 +23,7 @@ type
     Marks: string;
     Faded: Boolean;
     Data: TObject;
+    constructor Create;
   end;
 
   TUiScheduleItemEvent = procedure(Sender: TObject; const AItem: TUiScheduleItem) of object;
@@ -26,10 +32,11 @@ type
   TUiScheduleRangeEvent = procedure(Sender: TObject; const AColumn: Integer; const AStart, AEnd: TDateTime) of object;
   TUiScheduleResolveColumns = reference to function(const AItem: TUiScheduleItem;
     const AAnchorColumn: Integer): TArray<Integer>;
+  TUiScheduleResolveMoveColumns = reference to function(const AItem: TUiScheduleItem;
+    const AOriginalColumns: TArray<Integer>; const AFromColumn, AAnchorColumn: Integer): TArray<Integer>;
 
-  TUiScheduleDrag = (usgNone, usgPendingItem, usgPendingSelect, usgMove, usgResizeTop, usgResizeBottom, usgSelect);
-  TUiScheduleAxis = (usaTime, usaColumns);
-  TUiScheduleAxes = set of TUiScheduleAxis;
+  TUiScheduleDrag = (usgNone, usgPendingItem, usgPendingSelect, usgMove, usgResizeTop, usgResizeBottom,
+    usgResizeLeft, usgResizeRight, usgSelect);
 
   TUiScheduleGroup = record
     Caption: string;
@@ -80,11 +87,13 @@ type
     FDragStart: TDateTime;
     FDragEnd: TDateTime;
     FDragColumns: TArray<Integer>;
+    FDragOriginalColumns: TArray<Integer>;
     FDragAnchor: Integer;
     FSelectColumn: Integer;
     FSelectAnchor: TDateTime;
     FTimer: TTimer;
     FResolveColumns: TUiScheduleResolveColumns;
+    FResolveMoveColumns: TUiScheduleResolveMoveColumns;
     FOnItemClick: TUiScheduleItemEvent;
     FOnItemChange: TUiScheduleChangeEvent;
     FOnRangeSelect: TUiScheduleRangeEvent;
@@ -162,6 +171,7 @@ type
     property Items[const AIndex: Integer]: TUiScheduleItem read GetItem;
     property ItemDragging: Boolean read GetDragging;
     property ResolveColumns: TUiScheduleResolveColumns read FResolveColumns write FResolveColumns;
+    property ResolveMoveColumns: TUiScheduleResolveMoveColumns read FResolveMoveColumns write FResolveMoveColumns;
   published
     property Align;
     property Anchors;
@@ -196,6 +206,11 @@ const
   cBlockGhost = 2;
   cBlockConflict = 3;
   cBlockOrigin = 4;
+  cResizeNone = -1;
+  cResizeTop = -2;
+  cResizeBottom = -3;
+  cResizeLeft = -4;
+  cResizeRight = -5;
 
 function SameColumns(const A, B: TArray<Integer>): Boolean;
 var
@@ -212,6 +227,49 @@ function SortedColumns(const AColumns: TArray<Integer>): TArray<Integer>;
 begin
   Result := Copy(AColumns);
   TArray.Sort<Integer>(Result);
+end;
+
+function ResizeHandleAt(const ARect: TRect; const AResizeAxes: TUiScheduleAxes;
+  const X, Y, AEdge: Integer): Integer;
+var
+  vBestDistance, vDistance: Integer;
+begin
+  Result := cResizeNone;
+  vBestDistance := MaxInt;
+  if usaTime in AResizeAxes then
+  begin
+    vDistance := Abs(Y - ARect.Top);
+    if vDistance <= AEdge then
+    begin
+      Result := cResizeTop;
+      vBestDistance := vDistance;
+    end;
+    vDistance := Abs(Y - ARect.Bottom);
+    if (vDistance <= AEdge) and (vDistance < vBestDistance) then
+    begin
+      Result := cResizeBottom;
+      vBestDistance := vDistance;
+    end;
+  end;
+  if usaColumns in AResizeAxes then
+  begin
+    vDistance := Abs(X - ARect.Left);
+    if (vDistance <= AEdge) and (vDistance < vBestDistance) then
+    begin
+      Result := cResizeLeft;
+      vBestDistance := vDistance;
+    end;
+    vDistance := Abs(X - ARect.Right);
+    if (vDistance <= AEdge) and (vDistance < vBestDistance) then
+      Result := cResizeRight;
+  end;
+end;
+
+constructor TUiScheduleItem.Create;
+begin
+  inherited Create;
+  MoveAxes := [usaTime, usaColumns];
+  ResizeAxes := [usaTime];
 end;
 
 constructor TUiSchedule.Create(AOwner: TComponent);
@@ -760,7 +818,8 @@ begin
     for I := 0 to FSegments.Count - 1 do
     begin
       vSegment := FSegments[I];
-      if (FDrag in [usgMove, usgResizeTop, usgResizeBottom]) and (vSegment.Item = FDragItem) then
+      if (FDrag in [usgMove, usgResizeTop, usgResizeBottom, usgResizeLeft, usgResizeRight]) and
+        (vSegment.Item = FDragItem) then
         vState := cBlockOrigin
       else if not AExport and (vSegment.Item = FHoverItem) and (FDrag = usgNone) then
         vState := cBlockHover
@@ -769,7 +828,7 @@ begin
       PaintBlock(ACanvas, vSegment.Rect, vSegment.Item, vSegment.StartTime, vSegment.EndTime, vState);
     end;
 
-    if FDrag in [usgMove, usgResizeTop, usgResizeBottom] then
+    if FDrag in [usgMove, usgResizeTop, usgResizeBottom, usgResizeLeft, usgResizeRight] then
     begin
       vGhost := TList<TUiScheduleSegment>.Create;
       try
@@ -1288,6 +1347,8 @@ begin
     Exit;
   FDrag := usgNone;
   FDragItem := nil;
+  FDragColumns := nil;
+  FDragOriginalColumns := nil;
   if MouseCapture then
     MouseCapture := False;
   Invalidate;
@@ -1299,6 +1360,8 @@ var
   vEdge: Integer;
   vCursor: TCursor;
   vHover: TUiScheduleItem;
+  vResizeHandle: Integer;
+  vMoveAxes, vResizeAxes: TUiScheduleAxes;
 begin
   vEdge := ScaleValue(6);
   vHover := nil;
@@ -1306,10 +1369,21 @@ begin
   if SegmentAt(X, Y, vSegment) then
   begin
     vHover := vSegment.Item;
-    if not vSegment.Item.Faded and FAllowTimeResize and
-      ((Abs(Y - vSegment.Rect.Top) <= vEdge) or (Abs(Y - vSegment.Rect.Bottom) <= vEdge)) then
+    vResizeHandle := cResizeNone;
+    if not vSegment.Item.Faded then
+    begin
+      vMoveAxes := vSegment.Item.MoveAxes * FMoveAxes;
+      vResizeAxes := vSegment.Item.ResizeAxes;
+      if not FAllowTimeResize then
+        Exclude(vResizeAxes, usaTime);
+      vResizeHandle := ResizeHandleAt(vSegment.Rect, vResizeAxes, X, Y, vEdge);
+    end
+    else
+      vMoveAxes := [];
+    if vResizeHandle in [cResizeTop, cResizeBottom] then
       vCursor := crSizeNS
-    else if (usaColumns in FMoveAxes) and not (usaTime in FMoveAxes) then
+    else if (vResizeHandle in [cResizeLeft, cResizeRight]) or
+      ((usaColumns in vMoveAxes) and not (usaTime in vMoveAxes)) then
       vCursor := crSizeWE
     else
       vCursor := crHandPoint;
@@ -1360,6 +1434,8 @@ procedure TUiSchedule.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: 
 var
   vSegment: TUiScheduleSegment;
   vEdge: Integer;
+  vResizeHandle: Integer;
+  vResizeAxes: TUiScheduleAxes;
 begin
   inherited;
   if CanFocus then
@@ -1374,17 +1450,21 @@ begin
     FDragItem := vSegment.Item;
     FDragStart := FDragItem.StartTime;
     FDragEnd := FDragItem.EndTime;
-    FDragColumns := Copy(FDragItem.Columns);
+    FDragOriginalColumns := SortedColumns(FDragItem.Columns);
+    FDragColumns := Copy(FDragOriginalColumns);
     FDragAnchor := FDragColumnOrigin;
     FDrag := usgPendingItem;
     vEdge := ScaleValue(6);
+    vResizeHandle := cResizeNone;
     if not FDragItem.Faded then
     begin
-      if FAllowTimeResize and (Abs(Y - vSegment.Rect.Top) <= vEdge) then
-        FDragAnchor := -2
-      else if FAllowTimeResize and (Abs(Y - vSegment.Rect.Bottom) <= vEdge) then
-        FDragAnchor := -3;
+      vResizeAxes := FDragItem.ResizeAxes;
+      if not FAllowTimeResize then
+        Exclude(vResizeAxes, usaTime);
+      vResizeHandle := ResizeHandleAt(vSegment.Rect, vResizeAxes, X, Y, vEdge);
     end;
+    if vResizeHandle <> cResizeNone then
+      FDragAnchor := vResizeHandle;
   end
   else if (FDragColumnOrigin >= 0) and (Y >= HeaderHeight(Canvas)) then
   begin
@@ -1397,30 +1477,59 @@ end;
 procedure TUiSchedule.MouseMove(Shift: TShiftState; X, Y: Integer);
 var
   vDelta: TDateTime;
-  vColumn: Integer;
+  vColumn, vGroup, vGroupFirst, vGroupLast, vNewFirst, vNewLast, vRuler, I: Integer;
   vTime: TDateTime;
   vCanDrag: Boolean;
+  vMoveAxes: TUiScheduleAxes;
 begin
   inherited;
   if FDrag = usgPendingItem then
   begin
-    if FDragAnchor in [-2, -3] then
-      vCanDrag := FAllowTimeResize and (Abs(Y - FDragOrigin.Y) > ScaleValue(4))
+    vMoveAxes := FDragItem.MoveAxes * FMoveAxes;
+    case FDragAnchor of
+      cResizeTop, cResizeBottom:
+        vCanDrag := FAllowTimeResize and (usaTime in FDragItem.ResizeAxes) and
+          (Abs(Y - FDragOrigin.Y) > ScaleValue(4));
+      cResizeLeft, cResizeRight:
+        vCanDrag := (usaColumns in FDragItem.ResizeAxes) and (Abs(X - FDragOrigin.X) > ScaleValue(4));
     else
-      vCanDrag := ((usaColumns in FMoveAxes) and (Abs(X - FDragOrigin.X) > ScaleValue(4))) or
-        ((usaTime in FMoveAxes) and (Abs(Y - FDragOrigin.Y) > ScaleValue(4)));
+      vCanDrag := ((usaColumns in vMoveAxes) and (Abs(X - FDragOrigin.X) > ScaleValue(4))) or
+        ((usaTime in vMoveAxes) and (Abs(Y - FDragOrigin.Y) > ScaleValue(4)));
+    end;
   end
   else
     vCanDrag := (Abs(X - FDragOrigin.X) > ScaleValue(4)) or (Abs(Y - FDragOrigin.Y) > ScaleValue(4));
   if (FDrag = usgPendingItem) and vCanDrag and not FDragItem.Faded and Assigned(FOnItemChange) then
   begin
-    if FDragAnchor = -2 then
-      FDrag := usgResizeTop
-    else if FDragAnchor = -3 then
-      FDrag := usgResizeBottom
+    case FDragAnchor of
+      cResizeTop:
+        begin
+          FDrag := usgResizeTop;
+          FDragAnchor := FDragColumnOrigin;
+        end;
+      cResizeBottom:
+        begin
+          FDrag := usgResizeBottom;
+          FDragAnchor := FDragColumnOrigin;
+        end;
+      cResizeLeft:
+        begin
+          FDrag := usgResizeLeft;
+          if Length(FDragOriginalColumns) > 0 then
+            FDragAnchor := FDragOriginalColumns[0];
+        end;
+      cResizeRight:
+        begin
+          FDrag := usgResizeRight;
+          if Length(FDragOriginalColumns) > 0 then
+            FDragAnchor := FDragOriginalColumns[High(FDragOriginalColumns)];
+        end;
     else
-      FDrag := usgMove;
-    FDragAnchor := FDragColumnOrigin;
+      begin
+        FDrag := usgMove;
+        FDragAnchor := FDragColumnOrigin;
+      end;
+    end;
     Application.CancelHint;
   end
   else if (FDrag = usgPendingSelect) and vCanDrag and Assigned(FOnRangeSelect) then
@@ -1429,7 +1538,8 @@ begin
   case FDrag of
     usgMove:
       begin
-        if usaTime in FMoveAxes then
+        vMoveAxes := FDragItem.MoveAxes * FMoveAxes;
+        if usaTime in vMoveAxes then
         begin
           vDelta := SnapTime(YToTime(Y) - FDragTimeOrigin);
           FDragStart := FDragItem.StartTime + vDelta;
@@ -1440,21 +1550,32 @@ begin
           FDragStart := FDragItem.StartTime;
           FDragEnd := FDragItem.EndTime;
         end;
-        if usaColumns in FMoveAxes then
+        if usaColumns in vMoveAxes then
         begin
           vColumn := ColumnAt(X);
           if (vColumn >= 0) and (vColumn <> FDragColumnOrigin) then
           begin
             FDragAnchor := vColumn;
-            if Assigned(FResolveColumns) then
+            if Assigned(FResolveMoveColumns) then
+              FDragColumns := FResolveMoveColumns(FDragItem, FDragOriginalColumns, FDragColumnOrigin, vColumn)
+            else if Assigned(FResolveColumns) then
               FDragColumns := FResolveColumns(FDragItem, vColumn)
             else
-              FDragColumns := TArray<Integer>.Create(vColumn);
+            begin
+              vNewFirst := FDragOriginalColumns[0] + vColumn - FDragColumnOrigin;
+              vNewLast := FDragOriginalColumns[High(FDragOriginalColumns)] + vColumn - FDragColumnOrigin;
+              if (vNewFirst >= 0) and (vNewLast < FColumns.Count) then
+              begin
+                SetLength(FDragColumns, Length(FDragOriginalColumns));
+                for I := 0 to High(FDragOriginalColumns) do
+                  FDragColumns[I] := FDragOriginalColumns[I] + vColumn - FDragColumnOrigin;
+              end;
+            end;
           end
           else if vColumn = FDragColumnOrigin then
           begin
             FDragAnchor := FDragColumnOrigin;
-            FDragColumns := Copy(FDragItem.Columns);
+            FDragColumns := Copy(FDragOriginalColumns);
           end;
         end;
         Invalidate;
@@ -1467,6 +1588,39 @@ begin
     usgResizeBottom:
       begin
         FDragEnd := Max(SnapTime(YToTime(Y)), FDragItem.StartTime + SnapStep);
+        Invalidate;
+      end;
+    usgResizeLeft, usgResizeRight:
+      begin
+        if Length(FDragOriginalColumns) = 0 then
+          Exit;
+        vNewFirst := FDragOriginalColumns[0];
+        vNewLast := FDragOriginalColumns[High(FDragOriginalColumns)];
+        vGroup := FColumns[vNewFirst].Group;
+        vGroupFirst := FGroups[vGroup].FirstColumn;
+        vGroupLast := vGroupFirst + FGroups[vGroup].ColumnCount - 1;
+        vColumn := ColumnAt(X);
+        if vColumn < 0 then
+        begin
+          vRuler := RulerWidth(Canvas);
+          if X < ColumnLeft(vGroupFirst, ClientWidth, vRuler) then
+            vColumn := vGroupFirst
+          else
+            vColumn := vGroupLast;
+        end;
+        if FDrag = usgResizeLeft then
+        begin
+          vNewFirst := EnsureRange(vColumn, vGroupFirst, vNewLast);
+          FDragAnchor := vNewFirst;
+        end
+        else
+        begin
+          vNewLast := EnsureRange(vColumn, vNewFirst, vGroupLast);
+          FDragAnchor := vNewLast;
+        end;
+        SetLength(FDragColumns, vNewLast - vNewFirst + 1);
+        for I := 0 to High(FDragColumns) do
+          FDragColumns[I] := vNewFirst + I;
         Invalidate;
       end;
     usgSelect:
@@ -1504,12 +1658,14 @@ begin
   vColumn := FSelectColumn;
   FDrag := usgNone;
   FDragItem := nil;
+  FDragOriginalColumns := nil;
   Invalidate;
   case vDrag of
     usgPendingItem:
-      if Assigned(FOnItemClick) then
+      if (Abs(X - FDragOrigin.X) <= ScaleValue(4)) and
+        (Abs(Y - FDragOrigin.Y) <= ScaleValue(4)) and Assigned(FOnItemClick) then
         FOnItemClick(Self, vItem);
-    usgMove, usgResizeTop, usgResizeBottom:
+    usgMove, usgResizeTop, usgResizeBottom, usgResizeLeft, usgResizeRight:
       if Assigned(FOnItemChange) and (not SameValue(vStart, vItem.StartTime, OneSecond) or
         not SameValue(vEnd, vItem.EndTime, OneSecond) or
         not SameColumns(SortedColumns(vColumns), SortedColumns(vItem.Columns))) then
