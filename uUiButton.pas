@@ -67,7 +67,7 @@ function AddUiButton(const AParent: TWinControl; const ACaption: string; const A
 
 implementation
 
-uses
+uses uUiForm,
   StdCtrls, Dialogs, Math, System.Types, System.UITypes, uUiTheme, uUiPaint, uUiCard;
 
 function IsButtonControl(const AControl: TControl): Boolean;
@@ -110,7 +110,7 @@ begin
     begin
       if Assigned(vForm) then
         vForm.ModalResult := mrNone;
-      MessageDlg(E.Message, mtWarning, [mbOK], 0);
+      UiMessageDlg(E.Message, mtWarning, [mbOK]);
     end;
   end;
 end;
@@ -234,42 +234,42 @@ var
 begin
   if not Enabled then
   begin
-    vFill := clUiDisabledFill;
-    vBorder := clUiDisabledFill;
-    vText := clUiDisabledText;
+    vFill := UiColor(urDisabledFill);
+    vBorder := UiColor(urDisabledFill);
+    vText := UiColor(urDisabledText);
   end
   else
     case FKind of
       ubkPrimary:
         begin
           if FPressed then
-            vFill := clUiAccentPressed
+            vFill := UiColor(urAccentPressed)
           else if FHover then
-            vFill := clUiAccentHover
+            vFill := UiColor(urAccentHover)
           else
-            vFill := clUiAccent;
+            vFill := UiColor(urAccent);
           vBorder := vFill;
-          vText := clWhite;
+          vText := UiContrastText(vFill);
         end;
       ubkDanger:
         begin
           if FPressed or FHover then
-            vFill := clUiDangerHover
+            vFill := UiColor(urDangerHover)
           else
-            vFill := clUiCard;
-          vBorder := clUiDangerBorder;
-          vText := clUiDanger;
+            vFill := UiColor(urCard);
+          vBorder := UiColor(urDangerBorder);
+          vText := UiColor(urDanger);
         end;
     else
       begin
         if FPressed then
-          vFill := clUiPressed
+          vFill := UiColor(urPressed)
         else if FHover then
-          vFill := clUiHover
+          vFill := UiColor(urHover)
         else
-          vFill := clUiCard;
-        vBorder := clUiBorder;
-        vText := clUiText;
+          vFill := UiColor(urCard);
+        vBorder := UiColor(urBorder);
+        vText := UiColor(urText);
       end;
     end;
 
@@ -279,7 +279,7 @@ begin
   DrawRounded(Canvas, ClientRect, ScaleValue(6), vFill, vBorder);
   if Focused and not FMouseFocus then
     DrawRounded(Canvas, Rect(ScaleValue(2), ScaleValue(2), Width - ScaleValue(2), Height - ScaleValue(2)),
-      ScaleValue(5), vFill, clUiAccentPressed);
+      ScaleValue(5), vFill, UiColor(urAccentPressed));
 
   Canvas.Font.Assign(Font);
   Canvas.Font.Name := cUiFontSemibold;
@@ -329,7 +329,7 @@ begin
     Canvas.Font.Name := UiIconFontName;
     Canvas.Font.Height := Font.Height;
     if FKind = ubkSecondary then
-      Canvas.Font.Color := clUiAccent
+      Canvas.Font.Color := UiColor(urAccent)
     else
       Canvas.Font.Color := vText;
     if not Enabled then

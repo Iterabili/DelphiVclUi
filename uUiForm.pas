@@ -3,7 +3,8 @@
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Vcl.TitleBarCtrls, uUiMenuBar;
+  Windows, Messages, SysUtils, Classes, System.UITypes, Graphics, Controls, Forms, Vcl.TitleBarCtrls,
+  uUiMenuBar, uUiTheme;
 
 type
   TUiForm = class(TForm)
@@ -12,29 +13,130 @@ type
     FMenuBar: TUiMenuBar;
     FTitleBarReady: Boolean;
     procedure SetupTitleBar;
+    procedure ApplyTitleBarPalette;
     procedure ShiftContent(const ADelta: Integer);
     procedure PositionMenuBar;
     function CaptionTextWidth: Integer;
     procedure CMTextChanged(var Message: TMessage); message CM_TEXTCHANGED;
+    procedure CMUiPaletteChanged(var Message: TMessage); message CM_UI_PALETTE_CHANGED;
   protected
     procedure DoShow; override;
     procedure Loaded; override;
     procedure Resize; override;
+    procedure UiPaletteChanged; virtual;
   public
     constructor CreateNew(AOwner: TComponent; Dummy: Integer = 0); override;
     function ContentTop: Integer;
     property MenuBar: TUiMenuBar read FMenuBar;
   end;
 
+function UiMessageDlg(const AMessage: string; const AKind: TMsgDlgType; const AButtons: TMsgDlgButtons;
+  const AHelpContext: Integer = 0): TModalResult;
+procedure ShowUiMessage(const AMessage: string);
+
 implementation
 
 uses
-  Math, Menus, uUiTheme;
+  Math, Menus, Types, StdCtrls, uUiButton, uUiMemo;
+
+function UiMessageDlg(const AMessage: string; const AKind: TMsgDlgType; const AButtons: TMsgDlgButtons;
+  const AHelpContext: Integer): TModalResult;
+const
+  cTitles: array[TMsgDlgType] of string = ('Предупреждение', 'Ошибка', 'Сообщение', 'Подтверждение', 'Сообщение');
+  cButtons: array[TMsgDlgBtn] of string = ('Да', 'Нет', 'ОК', 'Отмена', 'Прервать', 'Повторить',
+    'Пропустить', 'Все', 'Нет для всех', 'Да для всех', 'Справка', 'Закрыть');
+  cResults: array[TMsgDlgBtn] of TModalResult = (mrYes, mrNo, mrOk, mrCancel, mrAbort, mrRetry,
+    mrIgnore, mrAll, mrNoToAll, mrYesToAll, mrNone, mrClose);
+var
+  vDialog: TUiForm;
+  vButton: TUiButton;
+  vChoice, vDefault: TMsgDlgBtn;
+  vLabel: TLabel;
+  vMemo: TUiMemo;
+  vText: TRect;
+  vLeft, vTop, vMargin, vWidth, vButtonWidth, vGap, vCount: Integer;
+begin
+  vDialog := TUiForm.CreateNew(nil);
+  try
+    vDialog.Caption := cTitles[AKind];
+    vDialog.BorderStyle := bsDialog;
+    vDialog.Position := poScreenCenter;
+    vDialog.HelpContext := AHelpContext;
+    vMargin := vDialog.ScaleValue(20);
+    vGap := vDialog.ScaleValue(8);
+    vButtonWidth := vDialog.ScaleValue(112);
+    vCount := 0;
+    vDefault := TMsgDlgBtn.mbOK;
+    for vChoice := Low(TMsgDlgBtn) to High(TMsgDlgBtn) do
+      if vChoice in AButtons then
+      begin
+        if vCount = 0 then
+          vDefault := vChoice;
+        Inc(vCount);
+      end;
+    if TMsgDlgBtn.mbNo in AButtons then
+      vDefault := TMsgDlgBtn.mbNo;
+
+    vDialog.ClientWidth := Max(vDialog.ScaleValue(440),
+      vMargin * 2 + vCount * vButtonWidth + Max(0, vCount - 1) * vGap);
+    vWidth := vDialog.ClientWidth - 2 * vMargin;
+    vText := Rect(0, 0, vWidth, 0);
+    vDialog.Canvas.Font.Assign(vDialog.Font);
+    DrawText(vDialog.Canvas.Handle, PChar(AMessage), Length(AMessage), vText,
+      DT_CALCRECT or DT_WORDBREAK or DT_NOPREFIX);
+    vTop := Max(vDialog.ScaleValue(24), vText.Height);
+    if vTop > vDialog.ScaleValue(240) then
+    begin
+      vTop := vDialog.ScaleValue(240);
+      vMemo := TUiMemo.Create(vDialog);
+      vMemo.Parent := vDialog;
+      vMemo.ReadOnly := True;
+      vMemo.ScrollBars := ssVertical;
+      vMemo.Text := AMessage;
+      vMemo.SetBounds(vMargin, vMargin, vWidth, vTop);
+    end
+    else
+    begin
+      vLabel := AddUiLabel(vDialog, AMessage, vMargin, vMargin);
+      vLabel.AutoSize := False;
+      vLabel.WordWrap := True;
+      vLabel.ShowAccelChar := False;
+      vLabel.SetBounds(vMargin, vMargin, vWidth, vTop);
+    end;
+
+    Inc(vTop, vMargin * 2);
+    vLeft := vDialog.ClientWidth - vMargin - vCount * vButtonWidth - Max(0, vCount - 1) * vGap;
+    for vChoice := Low(TMsgDlgBtn) to High(TMsgDlgBtn) do
+      if vChoice in AButtons then
+      begin
+        vButton := AddUiButton(vDialog, cButtons[vChoice], vLeft, vTop, vButtonWidth, vDialog.ScaleValue(36),
+          ubkSecondary, nil);
+        vButton.ModalResult := cResults[vChoice];
+        vButton.Cancel := (vChoice in [TMsgDlgBtn.mbCancel, TMsgDlgBtn.mbNo, TMsgDlgBtn.mbClose]) or (vCount = 1);
+        vButton.Default := vChoice = vDefault;
+        if vButton.Default then
+        begin
+          vButton.Kind := ubkPrimary;
+          vDialog.ActiveControl := vButton;
+        end;
+        Inc(vLeft, vButtonWidth + vGap);
+      end;
+    vDialog.ClientHeight := vTop + vDialog.ScaleValue(36) + vMargin;
+    Result := vDialog.ShowModal;
+  finally
+    vDialog.Free;
+  end;
+end;
+
+procedure ShowUiMessage(const AMessage: string);
+begin
+  UiMessageDlg(AMessage, TMsgDlgType.mtInformation, [TMsgDlgBtn.mbOK]);
+end;
 
 constructor TUiForm.CreateNew(AOwner: TComponent; Dummy: Integer);
 begin
   inherited;
-  Color := clUiBg;
+  Color := UiColor(urBg);
   ApplyUiFont(Font);
 end;
 
@@ -50,13 +152,15 @@ procedure TUiForm.Loaded;
 begin
   inherited;
   if Color = clBtnFace then
-    Color := clUiBg;
+    Color := UiColor(urBg);
 end;
 
 procedure TUiForm.DoShow;
 begin
   SetupTitleBar;
+  RefreshUiAppearance(Self);
   inherited;
+  RefreshUiAppearance(Self);
 end;
 
 procedure TUiForm.Resize;
@@ -89,18 +193,7 @@ begin
   CustomTitleBar.Enabled := True;
   CustomTitleBar.SystemColors := False;
   CustomTitleBar.SystemButtons := False;
-  CustomTitleBar.BackgroundColor := clUiBg;
-  CustomTitleBar.InactiveBackgroundColor := clUiBg;
-  CustomTitleBar.ForegroundColor := clUiText;
-  CustomTitleBar.InactiveForegroundColor := clUiMuted;
-  CustomTitleBar.ButtonBackgroundColor := clUiBg;
-  CustomTitleBar.ButtonInactiveBackgroundColor := clUiBg;
-  CustomTitleBar.ButtonForegroundColor := clUiText;
-  CustomTitleBar.ButtonInactiveForegroundColor := clUiMuted;
-  CustomTitleBar.ButtonHoverBackgroundColor := clUiPressed;
-  CustomTitleBar.ButtonHoverForegroundColor := clUiText;
-  CustomTitleBar.ButtonPressedBackgroundColor := clUiScrollThumb;
-  CustomTitleBar.ButtonPressedForegroundColor := clUiText;
+  ApplyTitleBarPalette;
   if Assigned(vMenu) then
   begin
     FMenuBar := TUiMenuBar.Create(Self);
@@ -108,11 +201,39 @@ begin
     FMenuBar.Parent := FTitleBarPanel;
     FMenuBar.Font.Name := cUiFontName;
     FMenuBar.Font.Height := -ScaleValue(12);
-    FMenuBar.Color := clUiBg;
+    FMenuBar.Color := UiColor(urBg);
     FMenuBar.Menu := vMenu;
     PositionMenuBar;
   end;
   ShiftContent(ClientHeight - vClientHeight);
+end;
+
+procedure TUiForm.CMUiPaletteChanged(var Message: TMessage);
+begin
+  UiPaletteChanged;
+end;
+
+procedure TUiForm.UiPaletteChanged;
+begin
+  ApplyTitleBarPalette;
+end;
+
+procedure TUiForm.ApplyTitleBarPalette;
+begin
+  if not FTitleBarReady then
+    Exit;
+  CustomTitleBar.BackgroundColor := UiColor(urBg);
+  CustomTitleBar.InactiveBackgroundColor := UiColor(urBg);
+  CustomTitleBar.ForegroundColor := UiColor(urText);
+  CustomTitleBar.InactiveForegroundColor := UiColor(urMuted);
+  CustomTitleBar.ButtonBackgroundColor := UiColor(urBg);
+  CustomTitleBar.ButtonInactiveBackgroundColor := UiColor(urBg);
+  CustomTitleBar.ButtonForegroundColor := UiColor(urText);
+  CustomTitleBar.ButtonInactiveForegroundColor := UiColor(urMuted);
+  CustomTitleBar.ButtonHoverBackgroundColor := UiColor(urPressed);
+  CustomTitleBar.ButtonHoverForegroundColor := UiColor(urText);
+  CustomTitleBar.ButtonPressedBackgroundColor := UiColor(urScrollThumb);
+  CustomTitleBar.ButtonPressedForegroundColor := UiColor(urText);
 end;
 
 function TUiForm.CaptionTextWidth: Integer;

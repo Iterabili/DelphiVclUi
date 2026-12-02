@@ -52,8 +52,8 @@ begin
   ParentFont := False;
   Font.Name := cUiFontName;
   Font.Size := 9;
-  Font.Color := clUiText;
-  Color := clUiBg;
+  Font.Color := UiColor(urText);
+  Color := UiColor(urBg);
   FHotIndex := -1;
   Width := 300;
   Height := 30;
@@ -158,10 +158,10 @@ begin
       Continue;
     vRect := ItemRectAt(I);
     if (I = FHotIndex) and Item(I).Enabled then
-      DrawRounded(Canvas, vRect, ScaleValue(5), clUiPressed, clUiPressed);
+      DrawRounded(Canvas, vRect, ScaleValue(5), UiColor(urPressed), UiColor(urPressed));
     Canvas.Font.Assign(Font);
     if not Item(I).Enabled then
-      Canvas.Font.Color := clUiDisabledText;
+      Canvas.Font.Color := UiColor(urDisabledText);
     Canvas.Brush.Style := bsClear;
     vText := StripHotkey(Item(I).Caption);
     Canvas.TextRect(vRect, vText, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix]);

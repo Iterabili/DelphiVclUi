@@ -84,7 +84,7 @@ begin
   AutoSize := False;
   BorderStyle := bsNone;
   ParentColor := False;
-  Color := clUiCard;
+  Color := UiColor(urCard);
   Width := 200;
   Height := 34;
 end;
@@ -148,9 +148,9 @@ var
   vCanvas: TCanvas;
 begin
   if Focused then
-    vBorder := clUiAccent
+    vBorder := UiColor(urAccent)
   else
-    vBorder := clUiBorder;
+    vBorder := UiColor(urBorder);
   DrawFieldFrame(Self, SurfaceOf(Self), Color, vBorder, ScaleValue(6), FTitle, Font);
   vInner := FieldInnerRect(Self);
   vDC := GetWindowDC(Handle);

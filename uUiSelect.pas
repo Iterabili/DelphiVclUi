@@ -109,7 +109,7 @@ begin
   FList.BorderStyle := bsNone;
   FList.Style := lbOwnerDrawFixed;
   FList.ItemHeight := ScaleValue(32);
-  FList.Color := clUiCard;
+  FList.Color := UiColor(urCard);
   FList.Items.Assign(ASelect.FItems);
   FList.ItemIndex := ASelect.FItemIndex;
   FList.OnDrawItem := ListDraw;
@@ -135,9 +135,9 @@ var
   vText: string;
 begin
   if odSelected in State then
-    FList.Canvas.Brush.Color := clUiSelection
+    FList.Canvas.Brush.Color := UiColor(urSelection)
   else
-    FList.Canvas.Brush.Color := clUiCard;
+    FList.Canvas.Brush.Color := UiColor(urCard);
   FList.Canvas.FillRect(Rect);
   FList.Canvas.Font.Assign(Font);
   FList.Canvas.Brush.Style := bsClear;
@@ -366,13 +366,13 @@ begin
   Canvas.Brush.Color := SurfaceOf(Self);
   Canvas.FillRect(ClientRect);
   if Focused then
-    vBorder := clUiAccent
+    vBorder := UiColor(urAccent)
   else
-    vBorder := clUiBorder;
+    vBorder := UiColor(urBorder);
   if FHover then
-    vFill := clUiHover
+    vFill := UiColor(urHover)
   else
-    vFill := clUiCard;
+    vFill := UiColor(urCard);
   vTop := TitleHeight(Self, FTitle, Font);
   DrawTitle(Canvas, Self, FTitle, Font);
   DrawRounded(Canvas, Rect(0, vTop, Width, Height), ScaleValue(6), vFill, vBorder);
@@ -382,12 +382,12 @@ begin
   if FItemIndex >= 0 then
   begin
     vText := FItems[FItemIndex];
-    Canvas.Font.Color := clUiText;
+    Canvas.Font.Color := UiColor(urText);
   end
   else
   begin
     vText := FPlaceholder;
-    Canvas.Font.Color := clUiMuted;
+    Canvas.Font.Color := UiColor(urMuted);
   end;
   vTextRect := Rect(ScaleValue(10), vTop, Width - ScaleValue(28), Height);
   Canvas.TextRect(vTextRect, vText, [tfLeft, tfVerticalCenter, tfSingleLine, tfNoPrefix, tfEndEllipsis]);
@@ -396,7 +396,7 @@ begin
   vArrowX := Width - ScaleValue(16);
   vArrowY := (vTop + Height) div 2 - vArrowSize div 2;
   vGraphics := TGPGraphics.Create(Canvas.Handle);
-  vPen := TGPPen.Create(ToGpColor(clUiMuted), ScaleValue(2));
+  vPen := TGPPen.Create(ToGpColor(UiColor(urMuted)), ScaleValue(2));
   try
     vGraphics.SetSmoothingMode(SmoothingModeAntiAlias);
     vGraphics.DrawLine(vPen, vArrowX - vArrowSize, vArrowY, vArrowX, vArrowY + vArrowSize);

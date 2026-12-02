@@ -66,23 +66,23 @@ var
   vBorder: TColor;
 begin
   if AFocused then
-    vBorder := clUiAccent
+    vBorder := UiColor(urAccent)
   else
-    vBorder := clUiBorder;
-  DrawFieldFrame(AControl, SurfaceOf(AControl), clUiCard, vBorder, AControl.ScaleValue(6));
+    vBorder := UiColor(urBorder);
+  DrawFieldFrame(AControl, SurfaceOf(AControl), UiColor(urCard), vBorder, AControl.ScaleValue(6));
 end;
 
 procedure PrepareRow(const ACanvas: TCanvas; const AFont: TFont; const ASelected, AEnabled: Boolean);
 begin
   ACanvas.Font.Assign(AFont);
   if ASelected then
-    ACanvas.Brush.Color := clUiSelection
+    ACanvas.Brush.Color := UiColor(urSelection)
   else
-    ACanvas.Brush.Color := clUiCard;
+    ACanvas.Brush.Color := UiColor(urCard);
   if AEnabled then
-    ACanvas.Font.Color := clUiText
+    ACanvas.Font.Color := UiColor(urText)
   else
-    ACanvas.Font.Color := clUiDisabledText;
+    ACanvas.Font.Color := UiColor(urDisabledText);
 end;
 
 procedure DrawRowText(const ACanvas: TCanvas; const ARect: TRect; const AText: string);
@@ -102,7 +102,7 @@ begin
   inherited;
   FShowFrame := True;
   BorderStyle := bsNone;
-  Color := clUiCard;
+  Color := UiColor(urCard);
   Style := lbOwnerDrawFixed;
   ItemHeight := 32;
   Width := 200;
@@ -175,7 +175,7 @@ constructor TUiCheckList.Create(AOwner: TComponent);
 begin
   inherited;
   BorderStyle := bsNone;
-  Color := clUiCard;
+  Color := UiColor(urCard);
   Style := lbOwnerDrawFixed;
   ItemHeight := 32;
   Width := 200;
@@ -245,14 +245,14 @@ begin
     vBox.Right := vBox.Left + vSize;
     vBox.Bottom := vBox.Top + vSize;
     if vEnabled then
-      vMark := clUiAccent
+      vMark := UiColor(urAccent)
     else
-      vMark := clUiDisabledText;
+      vMark := UiColor(urDisabledText);
     case self.State[Index] of
       cbChecked:
         begin
           DrawRounded(Canvas, vBox, ScaleValue(4), vMark, vMark);
-          DrawCheckMark(Canvas, vBox, clWhite, ScaleValue(2));
+          DrawCheckMark(Canvas, vBox, UiContrastText(vMark), ScaleValue(2));
         end;
       cbGrayed:
         begin
@@ -262,9 +262,9 @@ begin
         end;
     else
       if vEnabled then
-        DrawRounded(Canvas, vBox, ScaleValue(4), clUiCard, clUiMuted)
+        DrawRounded(Canvas, vBox, ScaleValue(4), UiColor(urCard), UiColor(urMuted))
       else
-        DrawRounded(Canvas, vBox, ScaleValue(4), clUiDisabledFill, clUiDisabledText);
+        DrawRounded(Canvas, vBox, ScaleValue(4), UiColor(urDisabledFill), UiColor(urDisabledText));
     end;
     Canvas.Brush.Style := bsSolid;
 

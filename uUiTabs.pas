@@ -593,7 +593,7 @@ begin
   ACanvas.Brush.Style := bsSolid;
   ACanvas.Brush.Color := SurfaceOf(Self);
   ACanvas.FillRect(Rect(0, 0, vStrip, Height));
-  ACanvas.Brush.Color := clUiBorder;
+  ACanvas.Brush.Color := UiColor(urBorder);
   ACanvas.FillRect(Rect(vStrip - ScaleValue(1), 0, vStrip, Height));
   for I := 0 to FPages.Count - 1 do
   begin
@@ -601,18 +601,18 @@ begin
       Continue;
     vRect := TabRect(I);
     if FPages[I] = FActivePage then
-      DrawRounded(ACanvas, vRect, ScaleValue(6), clUiSelection, clUiSelection)
+      DrawRounded(ACanvas, vRect, ScaleValue(6), UiColor(urSelection), UiColor(urSelection))
     else if I = FHotIndex then
-      DrawRounded(ACanvas, vRect, ScaleValue(6), clUiHover, clUiHover);
+      DrawRounded(ACanvas, vRect, ScaleValue(6), UiColor(urHover), UiColor(urHover));
     if FPages[I] = FActivePage then
       DrawRounded(ACanvas, Rect(vRect.Left, vRect.Top + ScaleValue(8), vRect.Left + ScaleValue(3),
-        vRect.Bottom - ScaleValue(8)), ScaleValue(1), clUiAccent, clUiAccent);
+        vRect.Bottom - ScaleValue(8)), ScaleValue(1), UiColor(urAccent), UiColor(urAccent));
     ACanvas.Font.Assign(Font);
     ACanvas.Font.Name := cUiFontSemibold;
     if FPages[I] = FActivePage then
-      ACanvas.Font.Color := clUiAccent
+      ACanvas.Font.Color := UiColor(urAccent)
     else
-      ACanvas.Font.Color := clUiMuted;
+      ACanvas.Font.Color := UiColor(urMuted);
     ACanvas.Brush.Style := bsClear;
     vTextRect := vRect;
     Inc(vTextRect.Left, ScaleValue(14));
@@ -644,7 +644,7 @@ begin
   ACanvas.Brush.Color := SurfaceOf(Self);
   ACanvas.FillRect(Rect(0, 0, Width, vHeader));
   vLine := ScaleValue(1);
-  ACanvas.Brush.Color := clUiBorder;
+  ACanvas.Brush.Color := UiColor(urBorder);
   ACanvas.FillRect(Rect(0, vHeader - vLine, Width, vHeader));
   for I := 0 to FPages.Count - 1 do
   begin
@@ -653,13 +653,13 @@ begin
     vRect := TabRect(I);
     if (I = FHotIndex) and (FPages[I] <> FActivePage) then
       DrawRounded(ACanvas, Rect(vRect.Left + ScaleValue(2), vRect.Top + ScaleValue(5), vRect.Right - ScaleValue(2),
-        vRect.Bottom - ScaleValue(7)), ScaleValue(6), clUiHover, clUiHover);
+        vRect.Bottom - ScaleValue(7)), ScaleValue(6), UiColor(urHover), UiColor(urHover));
     ACanvas.Font.Assign(Font);
     ACanvas.Font.Name := cUiFontSemibold;
     if FPages[I] = FActivePage then
-      ACanvas.Font.Color := clUiAccent
+      ACanvas.Font.Color := UiColor(urAccent)
     else
-      ACanvas.Font.Color := clUiMuted;
+      ACanvas.Font.Color := UiColor(urMuted);
     ACanvas.Brush.Style := bsClear;
     vTextRect := vRect;
     Dec(vTextRect.Bottom, ScaleValue(2));
@@ -668,7 +668,7 @@ begin
     ACanvas.Brush.Style := bsSolid;
     if FPages[I] = FActivePage then
       DrawRounded(ACanvas, Rect(vRect.Left + ScaleValue(8), vHeader - ScaleValue(3), vRect.Right - ScaleValue(8),
-        vHeader + ScaleValue(1)), ScaleValue(1), clUiAccent, clUiAccent);
+        vHeader + ScaleValue(1)), ScaleValue(1), UiColor(urAccent), UiColor(urAccent));
   end;
 end;
 

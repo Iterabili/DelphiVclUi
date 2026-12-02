@@ -74,7 +74,7 @@ begin
   inherited;
   BorderStyle := bsNone;
   ParentColor := False;
-  Color := clUiCard;
+  Color := UiColor(urCard);
   ScrollBars := ssVertical;
   Width := 200;
   Height := 90;
@@ -100,9 +100,9 @@ var
 begin
   inherited;
   if Focused then
-    vBorder := clUiAccent
+    vBorder := UiColor(urAccent)
   else
-    vBorder := clUiBorder;
+    vBorder := UiColor(urBorder);
   DrawFieldFrame(Self, SurfaceOf(Self), Color, vBorder, ScaleValue(6), FTitle, Font);
 end;
 

@@ -51,8 +51,8 @@ function AddUiColorPicker(const AParent: TWinControl; const ALeft, ATop, AWidth,
 implementation
 
 uses
-  Forms, Dialogs, Math, System.Types, System.UITypes, Winapi.GDIPAPI, Winapi.GDIPOBJ, uUiTheme, uUiPaint, uUiCard,
-  uUiPopup, uUiButton;
+  Forms, ExtCtrls, Math, System.Types, System.UITypes, Winapi.GDIPAPI, Winapi.GDIPOBJ, uUiTheme, uUiPaint,
+  uUiCard, uUiPopup, uUiButton, uUiForm;
 
 const
   cPaletteColumns = 8;
@@ -61,6 +61,18 @@ const
     $0028286C, $0000519E, $00249D9E, $00327D2E, $00C1AC00, $00C06515, $00601BD8, $007A6E54);
 
 type
+  TUiCustomColorDialog = class(TUiForm)
+  private
+    FEdit: TUiEdit;
+    FSwatch: TShape;
+    FApply: TUiButton;
+    FColor: TColor;
+    procedure EditChanged(Sender: TObject);
+  public
+    constructor CreateFor(const AColor: TColor);
+    property SelectedColor: TColor read FColor;
+  end;
+
   TUiColorGrid = class(TCustomControl)
   private
     FPicker: TUiColorPicker;
@@ -215,14 +227,14 @@ var
   vBorder: TColor;
 begin
   Canvas.Brush.Style := bsSolid;
-  Canvas.Brush.Color := clUiCard;
+  Canvas.Brush.Color := UiColor(urCard);
   Canvas.FillRect(ClientRect);
   if SectionHeight > 0 then
   begin
     vRect := SwatchRect(FPaletteCount);
     Canvas.Font.Assign(Font);
     Canvas.Font.Size := Max(1, Font.Size - 1);
-    Canvas.Font.Color := clUiMuted;
+    Canvas.Font.Color := UiColor(urMuted);
     Canvas.Brush.Style := bsClear;
     Canvas.TextOut(0, vRect.Top - SectionHeight, 'Уже используются');
     Canvas.Brush.Style := bsSolid;
@@ -234,10 +246,10 @@ begin
     vWidth := 1;
     if (FPicker.FSelectedColor <> clNone) and (ColorToRGB(FColors[I]) = ColorToRGB(FPicker.FSelectedColor)) then
       DrawRounded(Canvas, Rect(vRect.Left - ScaleValue(3), vRect.Top - ScaleValue(3), vRect.Right + ScaleValue(3),
-        vRect.Bottom + ScaleValue(3)), ScaleValue(7), clUiCard, clUiAccent, ScaleValue(2))
+        vRect.Bottom + ScaleValue(3)), ScaleValue(7), UiColor(urCard), UiColor(urAccent), ScaleValue(2))
     else if (I = FHot) or (Focused and (I = FFocusIndex)) then
     begin
-      vBorder := clUiText;
+      vBorder := UiColor(urText);
       vWidth := ScaleValue(2);
     end;
     DrawRounded(Canvas, vRect, ScaleValue(5), FColors[I], vBorder, vWidth);
@@ -314,7 +326,7 @@ var
 begin
   inherited CreateFor(APicker);
   FPicker := APicker;
-  Color := clUiCard;
+  Color := UiColor(urCard);
   vPadding := ScaleValue(12);
 
   FGrid := TUiColorGrid.CreateFor(Self, APicker);
@@ -418,7 +430,7 @@ var
 begin
   vSwatch := SwatchRect;
   if FSelectedColor = clNone then
-    DrawRounded(ACanvas, vSwatch, ScaleValue(4), Color, clUiMuted)
+    DrawRounded(ACanvas, vSwatch, ScaleValue(4), Color, UiColor(urMuted))
   else
     DrawRounded(ACanvas, vSwatch, ScaleValue(4), FSelectedColor, ShadeColor(FSelectedColor, 15));
 
@@ -427,7 +439,7 @@ begin
   vArrowX := vButton.Left + ScaleValue(14);
   vArrowY := (vButton.Top + vButton.Bottom) div 2 - vArrowSize div 2;
   vGraphics := TGPGraphics.Create(ACanvas.Handle);
-  vPen := TGPPen.Create(ToGpColor(clUiMuted), ScaleValue(2));
+  vPen := TGPPen.Create(ToGpColor(UiColor(urMuted)), ScaleValue(2));
   try
     vGraphics.SetSmoothingMode(SmoothingModeAntiAlias);
     vGraphics.DrawLine(vPen, vArrowX - vArrowSize, vArrowY, vArrowX, vArrowY + vArrowSize);
@@ -557,28 +569,62 @@ end;
 
 procedure TUiColorPicker.PickOtherColor;
 var
-  vDialog: TColorDialog;
-  vForm: TCustomForm;
-  I: Integer;
+  vDialog: TUiCustomColorDialog;
 begin
-  vDialog := TColorDialog.Create(nil);
+  vDialog := TUiCustomColorDialog.CreateFor(FSelectedColor);
   try
-    vDialog.Options := [cdFullOpen];
-    if FSelectedColor <> clNone then
-      vDialog.Color := FSelectedColor;
-    for I := 0 to Min(High(FUsedColors), 15) do
-      vDialog.CustomColors.Add('Color' + Char(Ord('A') + I) + '=' + IntToHex(ColorToRGB(FUsedColors[I]), 6));
-    vForm := GetParentForm(Self);
-    if Assigned(vForm) then
-    begin
-      if vDialog.Execute(vForm.Handle) then
-        PickColor(vDialog.Color);
-    end
-    else if vDialog.Execute then
-      PickColor(vDialog.Color);
+    if vDialog.ShowModal = mrOk then
+      PickColor(vDialog.SelectedColor);
   finally
     vDialog.Free;
   end;
+end;
+
+constructor TUiCustomColorDialog.CreateFor(const AColor: TColor);
+var
+  vCancel: TUiButton;
+begin
+  inherited CreateNew(nil);
+  Caption := 'Свой цвет';
+  BorderStyle := bsDialog;
+  Position := poScreenCenter;
+  ClientWidth := ScaleValue(330);
+  ClientHeight := ScaleValue(148);
+
+  FEdit := TUiEdit.Create(Self);
+  FEdit.Parent := Self;
+  FEdit.Title := 'Цвет #RRGGBB';
+  FEdit.MaxLength := 7;
+  FEdit.SetBounds(ScaleValue(18), ScaleValue(14), ScaleValue(236), ScaleValue(56));
+  if AColor <> clNone then
+    FEdit.Text := ColorToHex(AColor);
+
+  FSwatch := TShape.Create(Self);
+  FSwatch.Parent := Self;
+  FSwatch.Shape := stRoundRect;
+  FSwatch.Pen.Color := UiColor(urBorder);
+  FSwatch.SetBounds(ScaleValue(269), ScaleValue(32), ScaleValue(42), ScaleValue(36));
+
+  FApply := AddUiButton(Self, 'Выбрать', ScaleValue(84), ScaleValue(94), ScaleValue(110), ScaleValue(36),
+    ubkPrimary, nil);
+  FApply.Default := True;
+  FApply.ModalResult := mrOk;
+  vCancel := AddUiButton(Self, 'Отмена', ScaleValue(202), ScaleValue(94), ScaleValue(110), ScaleValue(36),
+    ubkSecondary, nil);
+  vCancel.Cancel := True;
+  vCancel.ModalResult := mrCancel;
+  FEdit.OnChange := EditChanged;
+  EditChanged(nil);
+  ActiveControl := FEdit;
+end;
+
+procedure TUiCustomColorDialog.EditChanged(Sender: TObject);
+begin
+  FApply.Enabled := TryHexToColor(FEdit.Text, FColor);
+  if FApply.Enabled then
+    FSwatch.Brush.Color := FColor
+  else
+    FSwatch.Brush.Color := UiColor(urCard);
 end;
 
 procedure TUiColorPicker.CMPickOtherColor(var Message: TMessage);

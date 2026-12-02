@@ -77,11 +77,11 @@ type
 function SurfaceOf(const AControl: TControl): TColor;
 begin
   if AControl.Parent is TUiCard then
-    Result := clUiCard
+    Result := UiColor(urCard)
   else if Assigned(AControl.Parent) then
     Result := TControlAccess(AControl.Parent).Color
   else
-    Result := clUiBg;
+    Result := UiColor(urBg);
 end;
 
 function AddUiCard(const AParent: TWinControl; const AAlign: TAlign; const AHeight, AMargin: Integer): TUiCard;
@@ -102,16 +102,16 @@ begin
   inherited;
   ControlStyle := ControlStyle + [csAcceptsControls, csOpaque];
   ParentColor := False;
-  Color := clUiCard;
+  Color := UiColor(urCard);
   Width := 300;
   Height := 200;
 end;
 
 procedure TUiCard.Paint;
 begin
-  Canvas.Brush.Color := clUiBg;
+  Canvas.Brush.Color := UiColor(urBg);
   Canvas.FillRect(ClientRect);
-  DrawRounded(Canvas, ClientRect, ScaleValue(10), clUiCard, clUiBorder);
+  DrawRounded(Canvas, ClientRect, ScaleValue(10), UiColor(urCard), UiColor(urBorder));
   if FTitle <> '' then
   begin
     AssignTitleFont(Canvas.Font);
@@ -126,7 +126,7 @@ begin
   AFont.Assign(Font);
   AFont.Name := cUiFontSemibold;
   AFont.Size := Font.Size + 1;
-  AFont.Color := clUiText;
+  AFont.Color := UiColor(urText);
 end;
 
 function TUiCard.TitleBottom: Integer;
@@ -187,20 +187,20 @@ var
   vText: string;
 begin
   if FAccent = clNone then
-    vAccent := clUiAccent
+    vAccent := UiColor(urAccent)
   else
     vAccent := FAccent;
   Canvas.Brush.Style := bsSolid;
   Canvas.Brush.Color := SurfaceOf(Self);
   Canvas.FillRect(ClientRect);
-  DrawRounded(Canvas, ClientRect, ScaleValue(10), clUiCard, clUiBorder);
+  DrawRounded(Canvas, ClientRect, ScaleValue(10), UiColor(urCard), UiColor(urBorder));
 
   vLeft := ScaleValue(16);
   if FGlyph <> '' then
   begin
     vSize := Height - ScaleValue(24);
     vCircle := Rect(vLeft, (Height - vSize) div 2, vLeft + vSize, (Height - vSize) div 2 + vSize);
-    DrawRounded(Canvas, vCircle, vSize div 2, TintColor(vAccent, 85), TintColor(vAccent, 85));
+    DrawRounded(Canvas, vCircle, vSize div 2, UiSurfaceTint(vAccent, 85), UiSurfaceTint(vAccent, 85));
     Canvas.Font.Assign(Font);
     Canvas.Font.Name := UiIconFontName;
     Canvas.Font.Height := -vSize * 45 div 100;
@@ -215,7 +215,7 @@ begin
   Canvas.Brush.Style := bsClear;
   Canvas.Font.Assign(Font);
   Canvas.Font.Size := Max(1, Font.Size - 2);
-  Canvas.Font.Color := clUiMuted;
+  Canvas.Font.Color := UiColor(urMuted);
   vCaptionHeight := Canvas.TextHeight('Wg');
   Canvas.Font.Assign(Font);
   Canvas.Font.Name := cUiFontSemibold;
@@ -225,7 +225,7 @@ begin
 
   Canvas.Font.Assign(Font);
   Canvas.Font.Size := Max(1, Font.Size - 2);
-  Canvas.Font.Color := clUiMuted;
+  Canvas.Font.Color := UiColor(urMuted);
   vTextRect := Rect(vLeft, vTop, Width - ScaleValue(12), vTop + vCaptionHeight);
   vText := Caption;
   Canvas.TextRect(vTextRect, vText, [tfLeft, tfTop, tfSingleLine, tfNoPrefix, tfEndEllipsis]);
@@ -233,7 +233,7 @@ begin
   Canvas.Font.Assign(Font);
   Canvas.Font.Name := cUiFontSemibold;
   Canvas.Font.Size := Font.Size + 3;
-  Canvas.Font.Color := clUiText;
+  Canvas.Font.Color := UiColor(urText);
   vTextRect := Rect(vLeft, vTop + vCaptionHeight, Width - ScaleValue(12), vTop + vCaptionHeight + vValueHeight);
   vText := FValue;
   Canvas.TextRect(vTextRect, vText, [tfLeft, tfTop, tfSingleLine, tfNoPrefix, tfEndEllipsis]);

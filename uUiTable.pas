@@ -3,7 +3,7 @@
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Graphics, Controls, ImgList, Generics.Collections;
+  Windows, Messages, SysUtils, Classes, Graphics, Controls, ImgList, Generics.Collections, uUiTheme;
 
 type
   TUiTable = class;
@@ -181,6 +181,7 @@ type
     procedure CMMouseLeave(var Message: TMessage); message CM_MOUSELEAVE;
     procedure WMGetDlgCode(var Message: TWMGetDlgCode); message WM_GETDLGCODE;
     procedure CMWantSpecialKey(var Message: TCMWantSpecialKey); message CM_WANTSPECIALKEY;
+    procedure CMPaletteChanged(var Message: TMessage); message CM_UI_PALETTE_CHANGED;
   protected
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
     procedure ChangeScale(M, D: Integer; isDpiChange: Boolean); override;
@@ -259,7 +260,7 @@ function AddUiTable(const AParent: TWinControl): TUiTable;
 implementation
 
 uses
-  Forms, Math, IniFiles, System.Types, System.UITypes, uUiTheme, uUiPaint;
+  Forms, Math, IniFiles, System.Types, System.UITypes, uUiPaint;
 
 function ColumnWidthsFile: TIniFile;
 begin
@@ -488,7 +489,7 @@ begin
   FDragColumn := -1;
   TabStop := True;
   DoubleBuffered := True;
-  Color := clUiCard;
+  Color := UiColor(urCard);
   UpdateSizes;
 end;
 
@@ -1140,6 +1141,11 @@ begin
   Invalidate;
 end;
 
+procedure TUiTable.CMPaletteChanged(var Message: TMessage);
+begin
+  RefreshRows;
+end;
+
 procedure TUiTable.ScrollToIndex(const AIndex: Integer);
 begin
   if (AIndex >= 0) and (AIndex < GetCount) then
@@ -1193,7 +1199,7 @@ var
 begin
   EnsureCache;
   Canvas.Brush.Style := bsSolid;
-  Canvas.Brush.Color := clUiCard;
+  Canvas.Brush.Color := UiColor(urCard);
   Canvas.FillRect(ClientRect);
   PaintRows;
   PaintHeader;
@@ -1204,7 +1210,7 @@ begin
   if (GetCount = 0) and (FEmptyText <> '') then
   begin
     Canvas.Font.Assign(Font);
-    Canvas.Font.Color := clUiMuted;
+    Canvas.Font.Color := UiColor(urMuted);
     Canvas.Brush.Style := bsClear;
     vRect := DataRect;
     vText := FEmptyText;
@@ -1216,9 +1222,9 @@ procedure TUiTable.PaintRows;
 var
   I, J, vLeft: Integer;
   vRow, vCell, vTextRect: TRect;
-  vFill: TColor;
+  vFill, vRowText: TColor;
   vText: string;
-  vSelected, vDark: Boolean;
+  vSelected: Boolean;
   vMark: TColor;
   vGlyphLeft, vGlyphRight, vBox, vDot: Integer;
   vGlyphRect: TRect;
@@ -1234,22 +1240,27 @@ begin
       if FCache[I].Back <> clNone then
         vFill := FCache[I].Back
       else if vSelected then
-        vFill := clUiRowSelected
+        vFill := UiColor(urRowSelected)
       else
-        vFill := clUiCard;
+        vFill := UiColor(urCard);
       if FCache[I].Item = FHover then
         vFill := ShadeColor(vFill, 7);
-      vDark := IsDarkColor(vFill);
+      vRowText := UiColor(urText);
+      if (FCache[I].Back <> clNone) and (UiContrast(vRowText, vFill) < 4.5) then
+        vRowText := UiContrastText(vFill);
+      vMark := UiColor(urAccent);
+      if UiContrast(vMark, vFill) < 3 then
+        vMark := UiContrastText(vFill);
       Canvas.Brush.Style := bsSolid;
-      Canvas.Brush.Color := clUiCard;
+      Canvas.Brush.Color := UiColor(urCard);
       Canvas.FillRect(vRow);
-      if vFill <> clUiCard then
+      if vFill <> UiColor(urCard) then
       begin
         DrawRounded(Canvas, Rect(vRow.Left + ScaleValue(4), vRow.Top + 1, vRow.Right - ScaleValue(4),
           vRow.Bottom - 1), ScaleValue(6), vFill, vFill);
         Canvas.Brush.Style := bsSolid;
       end;
-      Canvas.Pen.Color := clUiBorder;
+      Canvas.Pen.Color := UiColor(urBorder);
       Canvas.Pen.Width := 1;
       Canvas.MoveTo(vRow.Left + ScaleValue(4), vRow.Bottom - 1);
       Canvas.LineTo(vRow.Right - ScaleValue(4), vRow.Bottom - 1);
@@ -1265,14 +1276,15 @@ begin
         if FCache[I].Colors[J] <> clNone then
         begin
           Canvas.Font.Name := cUiFontSemibold;
-          Canvas.Font.Color := FCache[I].Colors[J];
+          if UiContrast(FCache[I].Colors[J], vFill) >= 4.5 then
+            Canvas.Font.Color := FCache[I].Colors[J]
+          else
+            Canvas.Font.Color := vRowText;
         end
         else
-          Canvas.Font.Color := clUiText;
+          Canvas.Font.Color := vRowText;
         if FColumns[J].IconFont then
           Canvas.Font.Name := UiIconFontName;
-        if vDark then
-          Canvas.Font.Color := clWhite;
         Canvas.Brush.Style := bsClear;
         vTextRect := TUiTableColumn.TextRect(ColumnAlignment(J), vCell, ScaleValue(10), ScaleValue(6));
         if (vSelected or FMultiSelect) and (J = 0) then
@@ -1295,10 +1307,6 @@ begin
 
       if vSelected and not FMultiSelect then
       begin
-        if vDark then
-          vMark := clWhite
-        else
-          vMark := clUiAccent;
         vDot := ScaleValue(10);
         vGlyphRect := Rect(vRow.Left + vGlyphLeft, vRow.Top + (vRow.Height - vDot) div 2,
           vRow.Left + vGlyphLeft + vDot, vRow.Top + (vRow.Height - vDot) div 2 + vDot);
@@ -1313,18 +1321,11 @@ begin
           vRow.Left + vGlyphLeft + vBox, vRow.Top + (vRow.Height - vBox) div 2 + vBox);
         if vSelected then
         begin
-          if vDark then
-            vMark := clWhite
-          else
-            vMark := clUiAccent;
           DrawRounded(Canvas, vGlyphRect, ScaleValue(4), vMark, vMark);
-          if vDark then
-            DrawCheckMark(Canvas, vGlyphRect, vFill, ScaleValue(2))
-          else
-            DrawCheckMark(Canvas, vGlyphRect, clWhite, ScaleValue(2));
+          DrawCheckMark(Canvas, vGlyphRect, UiContrastText(vMark), ScaleValue(2));
         end
         else
-          DrawRounded(Canvas, vGlyphRect, ScaleValue(4), clUiCard, clUiMuted);
+          DrawRounded(Canvas, vGlyphRect, ScaleValue(4), UiColor(urCard), UiColor(urMuted));
       end;
     end;
   finally
@@ -1346,6 +1347,7 @@ var
   vPadX, vPadY, vWidth, vHeight, vLeft, vTop, vTextWidth: Integer;
   vPill: TRect;
   vText: string;
+  vFill, vTextColor: TColor;
 begin
   vPadX := ScaleValue(10);
   vPadY := ScaleValue(3);
@@ -1362,9 +1364,13 @@ begin
   end;
   vTop := ARect.Top + (ARect.Height - vHeight) div 2;
   vPill := Rect(vLeft, vTop, vLeft + vWidth, vTop + vHeight);
-  DrawRounded(Canvas, vPill, vHeight div 2, TintColor(AColor, 85), TintColor(AColor, 60));
+  vFill := UiSurfaceTint(AColor, 85);
+  DrawRounded(Canvas, vPill, vHeight div 2, vFill, UiSurfaceTint(AColor, 60));
   Canvas.Brush.Style := bsClear;
-  Canvas.Font.Color := ShadeColor(AColor, 20);
+  vTextColor := ShadeColor(AColor, 20);
+  if UiContrast(vTextColor, vFill) < 4.5 then
+    vTextColor := UiContrastText(vFill);
+  Canvas.Font.Color := vTextColor;
   vText := AText;
   InflateRect(vPill, -Max(0, Min(vPadX, (vPill.Width - vTextWidth) div 2)), 0);
   Canvas.TextRect(vPill, vText, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix, tfEndEllipsis]);
@@ -1379,10 +1385,10 @@ begin
   if FHeaderHeight <= 0 then
     Exit;
   Canvas.Brush.Style := bsSolid;
-  Canvas.Brush.Color := clUiCard;
+  Canvas.Brush.Color := UiColor(urCard);
   Canvas.FillRect(Rect(0, 0, ClientWidth, FHeaderHeight));
   vPill := Rect(ScaleValue(4), ScaleValue(3), ClientWidth - ScaleValue(4), FHeaderHeight - ScaleValue(3));
-  DrawRounded(Canvas, vPill, ScaleValue(6), clUiTableHeader, clUiTableHeader);
+  DrawRounded(Canvas, vPill, ScaleValue(6), UiColor(urTableHeader), UiColor(urTableHeader));
   Canvas.Brush.Style := bsSolid;
   Canvas.Pen.Width := 1;
   IntersectClipRect(Canvas.Handle, vPill.Left, vPill.Top, Min(vPill.Right, FDataWidth), vPill.Bottom);
@@ -1397,7 +1403,7 @@ begin
         Continue;
       Canvas.Font.Assign(Font);
       Canvas.Font.Name := cUiFontSemibold;
-      Canvas.Font.Color := clUiMuted;
+      Canvas.Font.Color := UiColor(urMuted);
       Canvas.Brush.Style := bsClear;
       vText := FColumns[I].Caption;
       case FColumns[I].Sort of
@@ -1420,7 +1426,7 @@ begin
       Canvas.TextRect(vTextRect, vText, TUiTableColumn.TextFormat(ColumnAlignment(I)));
       if I < FColumns.Count - 1 then
       begin
-        Canvas.Pen.Color := clUiTableHeaderDivider;
+        Canvas.Pen.Color := UiColor(urTableHeaderDivider);
         Canvas.MoveTo(vCell.Right - 1, vInset);
         Canvas.LineTo(vCell.Right - 1, FHeaderHeight - vInset);
       end;
@@ -1436,7 +1442,7 @@ var
   vInset, vRadius: Integer;
 begin
   Canvas.Brush.Style := bsSolid;
-  Canvas.Brush.Color := clUiCard;
+  Canvas.Brush.Color := UiColor(urCard);
   Canvas.FillRect(ATrack);
   vInset := Max(1, FScrollBarSize div 5);
   vThumb := AThumb;
@@ -1444,15 +1450,15 @@ begin
   if (vThumb.Width <= 0) or (vThumb.Height <= 0) then
     Exit;
   if AHot then
-    Canvas.Brush.Color := clUiScrollThumbHot
+    Canvas.Brush.Color := UiColor(urScrollThumbHot)
   else
-    Canvas.Brush.Color := clUiScrollThumb;
+    Canvas.Brush.Color := UiColor(urScrollThumb);
   Canvas.Pen.Color := Canvas.Brush.Color;
   vRadius := Min(vThumb.Width, vThumb.Height);
   Canvas.RoundRect(vThumb.Left, vThumb.Top, vThumb.Right, vThumb.Bottom, vRadius, vRadius);
   if FNeedV and FNeedH then
   begin
-    Canvas.Brush.Color := clUiCard;
+    Canvas.Brush.Color := UiColor(urCard);
     Canvas.FillRect(Rect(FDataWidth, FHeaderHeight + FDataHeight, ClientWidth, ClientHeight));
   end;
 end;

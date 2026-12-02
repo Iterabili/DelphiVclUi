@@ -252,31 +252,31 @@ begin
   Canvas.Brush.Color := SurfaceOf(Self);
   Canvas.FillRect(ClientRect);
   if Focused then
-    vBorder := clUiAccent
+    vBorder := UiColor(urAccent)
   else
-    vBorder := clUiBorder;
+    vBorder := UiColor(urBorder);
   if not Enabled then
-    vFill := clUiDisabledFill
+    vFill := UiColor(urDisabledFill)
   else if FHover then
-    vFill := clUiHover
+    vFill := UiColor(urHover)
   else
-    vFill := clUiCard;
+    vFill := UiColor(urCard);
   vTop := TitleHeight(Self, FTitle, Font);
   DrawTitle(Canvas, Self, FTitle, Font);
   DrawRounded(Canvas, Rect(0, vTop, Width, Height), ScaleValue(6), vFill, vBorder);
 
   Canvas.Font.Assign(Font);
-  Canvas.Font.Color := clUiText;
+  Canvas.Font.Color := UiColor(urText);
   Canvas.Brush.Style := bsClear;
   vTextRect := Rect(ScaleValue(10), vTop, Width - ScaleValue(28), Height);
   if not Enabled then
-    Canvas.Font.Color := clUiDisabledText;
+    Canvas.Font.Color := UiColor(urDisabledText);
   if FDate > 0 then
     vText := FormatDateTime(FDisplayFormat, FDate)
   else
   begin
     vText := 'не указана';
-    Canvas.Font.Color := clUiMuted;
+    Canvas.Font.Color := UiColor(urMuted);
   end;
   Canvas.TextRect(vTextRect, vText, [tfLeft, tfVerticalCenter, tfSingleLine, tfNoPrefix]);
 
@@ -284,7 +284,7 @@ begin
   vArrowX := Width - ScaleValue(16);
   vArrowY := (vTop + Height) div 2 - vArrowSize div 2;
   vGraphics := TGPGraphics.Create(Canvas.Handle);
-  vPen := TGPPen.Create(ToGpColor(clUiMuted), ScaleValue(2));
+  vPen := TGPPen.Create(ToGpColor(UiColor(urMuted)), ScaleValue(2));
   try
     vGraphics.SetSmoothingMode(SmoothingModeAntiAlias);
     vGraphics.DrawLine(vPen, vArrowX - vArrowSize, vArrowY, vArrowX, vArrowY + vArrowSize);

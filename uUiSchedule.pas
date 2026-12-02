@@ -385,7 +385,7 @@ end;
 function TUiSchedule.AddItem: TUiScheduleItem;
 begin
   Result := TUiScheduleItem.Create;
-  Result.Color := clUiAccent;
+  Result.Color := UiColor(urAccent);
   FItems.Add(Result);
   Changed;
 end;
@@ -808,7 +808,7 @@ begin
   vRuler := RulerWidth(ACanvas);
   vHeader := HeaderHeight(ACanvas);
   ACanvas.Brush.Style := bsSolid;
-  ACanvas.Brush.Color := clUiCard;
+  ACanvas.Brush.Color := UiColor(urCard);
   ACanvas.FillRect(Rect(0, 0, AWidth, AHeight));
   BuildSegments(ACanvas, AWidth, AHeight);
   PaintGrid(ACanvas, AWidth, AHeight, vRuler, vHeader);
@@ -848,7 +848,7 @@ begin
     begin
       vRect := Rect(ColumnLeft(FSelectColumn, AWidth, vRuler) + ScaleValue(3), TimeToY(FDragStart, AHeight, vHeader),
         ColumnLeft(FSelectColumn + 1, AWidth, vRuler) - ScaleValue(3), TimeToY(FDragEnd, AHeight, vHeader));
-      DrawRounded(ACanvas, vRect, ScaleValue(8), TintColor(clUiAccent, 80), clUiAccent, 2);
+      DrawRounded(ACanvas, vRect, ScaleValue(8), UiSurfaceTint(UiColor(urAccent), 80), UiColor(urAccent), 2);
       PaintSelectionLabel(ACanvas, vRect, AWidth, vRuler,
         FormatDateTime('h:nn', FDragStart) + '–' + FormatDateTime('h:nn', FDragEnd));
     end;
@@ -856,7 +856,7 @@ begin
     if (Now > FStartTime) and (Now < FStartTime + FSpanHours * OneHour) then
     begin
       vY := TimeToY(Now, AHeight, vHeader);
-      ACanvas.Pen.Color := clUiAccent;
+      ACanvas.Pen.Color := UiColor(urAccent);
       ACanvas.Pen.Width := ScaleValue(2);
       ACanvas.Pen.Style := psSolid;
       ACanvas.MoveTo(vRuler, vY);
@@ -871,13 +871,13 @@ begin
   begin
     vY := TimeToY(Now, AHeight, vHeader);
     DrawRounded(ACanvas, Rect(vRuler - ScaleValue(5), vY - ScaleValue(5), vRuler + ScaleValue(5), vY + ScaleValue(5)),
-      ScaleValue(5), clUiAccent, clUiAccent);
+      ScaleValue(5), UiColor(urAccent), UiColor(urAccent));
   end;
   PaintHeader(ACanvas, AWidth, vRuler, vHeader);
   if AExport then
-    DrawRoundedFrame(ACanvas, Rect(0, 0, AWidth, AHeight), ScaleValue(12), clUiCard, clUiBorder)
+    DrawRoundedFrame(ACanvas, Rect(0, 0, AWidth, AHeight), ScaleValue(12), UiColor(urCard), UiColor(urBorder))
   else
-    DrawRoundedFrame(ACanvas, Rect(0, 0, AWidth, AHeight), ScaleValue(12), SurfaceOf(Self), clUiBorder);
+    DrawRoundedFrame(ACanvas, Rect(0, 0, AWidth, AHeight), ScaleValue(12), SurfaceOf(Self), UiColor(urBorder));
 end;
 
 procedure TUiSchedule.PaintSelectionLabel(const ACanvas: TCanvas; const ARect: TRect; const AWidth, ARuler: Integer;
@@ -898,7 +898,7 @@ begin
   begin
     vTag := Rect(ARect.Left, ARect.Top, ARect.Left + vWidth, ARect.Top + vHeight);
     ACanvas.Brush.Style := bsClear;
-    ACanvas.Font.Color := ShadeColor(clUiAccent, 25);
+    ACanvas.Font.Color := ShadeColor(UiColor(urAccent), 25);
     ACanvas.TextRect(vTag, vText, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix]);
     ACanvas.Brush.Style := bsSolid;
     Exit;
@@ -908,7 +908,7 @@ begin
     vTag := Rect(ARect.Left - ScaleValue(6) - vWidth, ARect.Top, ARect.Left - ScaleValue(6), ARect.Top + vHeight);
   if vTag.Left < ARuler then
     OffsetRect(vTag, ARuler - vTag.Left + ScaleValue(4), 0);
-  DrawRounded(ACanvas, vTag, vHeight div 2, clUiAccent, clUiAccent);
+  DrawRounded(ACanvas, vTag, vHeight div 2, UiColor(urAccent), UiColor(urAccent));
   ACanvas.Brush.Style := bsClear;
   ACanvas.Font.Color := clWhite;
   ACanvas.TextRect(vTag, vText, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix]);
@@ -933,7 +933,7 @@ begin
   begin
     vLeft := ColumnLeft(I, AWidth, ARuler);
     vRight := ColumnLeft(I + 1, AWidth, ARuler);
-    vColor := TintColor(FGroups[FColumns[I].Group].Color, 93);
+    vColor := UiSurfaceTint(FGroups[FColumns[I].Group].Color, 93);
     ACanvas.Brush.Color := vColor;
     ACanvas.FillRect(Rect(vLeft, AHeader, vRight, AHeight));
     vHour := Trunc(FStartTime / OneHour) * OneHour;
@@ -967,7 +967,7 @@ begin
   vHourHeight := (AHeight - AHeader) / FSpanHours;
   if vHourHeight >= vTextHeight * 2.5 then
   begin
-    ACanvas.Pen.Color := clUiScrollThumb;
+    ACanvas.Pen.Color := UiColor(urScrollThumb);
     ACanvas.Pen.Style := psDot;
     vHour := Trunc(FStartTime / OneHour) * OneHour + OneHour / 2;
     while vHour < vEnd do
@@ -1001,12 +1001,12 @@ begin
       vMidnight := HourOf(vHour + OneSecond) = 0;
       if vMidnight then
       begin
-        ACanvas.Pen.Color := clUiMuted;
+        ACanvas.Pen.Color := UiColor(urMuted);
         ACanvas.Pen.Width := ScaleValue(2);
       end
       else
       begin
-        ACanvas.Pen.Color := clUiScrollThumb;
+        ACanvas.Pen.Color := UiColor(urScrollThumb);
         ACanvas.Pen.Width := 1;
       end;
       ACanvas.MoveTo(ARuler, vY);
@@ -1018,12 +1018,12 @@ begin
         if vMidnight then
         begin
           ACanvas.Font.Name := cUiFontSemibold;
-          ACanvas.Font.Color := clUiText;
+          ACanvas.Font.Color := UiColor(urText);
           vText := FormatDateTime('ddd dd.mm', vHour + OneSecond);
         end
         else
         begin
-          ACanvas.Font.Color := clUiMuted;
+          ACanvas.Font.Color := UiColor(urMuted);
           vText := FormatDateTime('hh:nn', vHour + OneSecond);
         end;
         vRect := Rect(0, vY - vTextHeight div 2, ARuler - ScaleValue(8), vY + vTextHeight div 2 + 1);
@@ -1044,13 +1044,13 @@ begin
   begin
     vLeft := ColumnLeft(I, AWidth, ARuler);
     if FColumns[I].Group <> FColumns[I - 1].Group then
-      ACanvas.Pen.Color := clUiTableHeaderDivider
+      ACanvas.Pen.Color := UiColor(urTableHeaderDivider)
     else
-      ACanvas.Pen.Color := clUiBorder;
+      ACanvas.Pen.Color := UiColor(urBorder);
     ACanvas.MoveTo(vLeft, AHeader);
     ACanvas.LineTo(vLeft, AHeight);
   end;
-  ACanvas.Pen.Color := clUiTableHeaderDivider;
+  ACanvas.Pen.Color := UiColor(urTableHeaderDivider);
   ACanvas.MoveTo(ARuler, AHeader);
   ACanvas.LineTo(ARuler, AHeight);
 end;
@@ -1129,46 +1129,46 @@ begin
   end;
   vBorderWidth := 1;
   vBar := AItem.Color;
-  vText := clUiText;
-  vMuted := clUiMuted;
+  vText := UiColor(urText);
+  vMuted := UiColor(urMuted);
   if AItem.Faded then
   begin
-    vFill := clUiDisabledFill;
-    vBorder := clUiBorder;
-    vBar := clUiDisabledText;
-    vText := clUiDisabledText;
-    vMuted := clUiDisabledText;
+    vFill := UiColor(urDisabledFill);
+    vBorder := UiColor(urBorder);
+    vBar := UiColor(urDisabledText);
+    vText := UiColor(urDisabledText);
+    vMuted := UiColor(urDisabledText);
   end
   else
     case AState of
       cBlockHover:
         begin
-          vFill := TintColor(AItem.Color, 72);
-          vBorder := TintColor(AItem.Color, 35);
+          vFill := UiSurfaceTint(AItem.Color, 72);
+          vBorder := UiSurfaceTint(AItem.Color, 35);
         end;
       cBlockGhost:
         begin
-          vFill := TintColor(AItem.Color, 78);
+          vFill := UiSurfaceTint(AItem.Color, 78);
           vBorder := AItem.Color;
           vBorderWidth := ScaleValue(2);
         end;
       cBlockConflict:
         begin
-          vFill := TintColor(clUiDanger, 85);
-          vBorder := clUiDanger;
-          vBar := clUiDanger;
+          vFill := UiSurfaceTint(UiColor(urDanger), 85);
+          vBorder := UiColor(urDanger);
+          vBar := UiColor(urDanger);
           vBorderWidth := ScaleValue(2);
         end;
       cBlockOrigin:
         begin
-          vFill := TintColor(AItem.Color, 92);
-          vBorder := TintColor(AItem.Color, 70);
-          vBar := TintColor(AItem.Color, 60);
-          vText := clUiMuted;
+          vFill := UiSurfaceTint(AItem.Color, 92);
+          vBorder := UiSurfaceTint(AItem.Color, 70);
+          vBar := UiSurfaceTint(AItem.Color, 60);
+          vText := UiColor(urMuted);
         end;
     else
-      vFill := TintColor(AItem.Color, 80);
-      vBorder := TintColor(AItem.Color, 50);
+      vFill := UiSurfaceTint(AItem.Color, 80);
+      vBorder := UiSurfaceTint(AItem.Color, 50);
     end;
 
   DrawRounded(ACanvas, ARect, ScaleValue(8), vFill, vBorder, vBorderWidth);
@@ -1281,7 +1281,7 @@ begin
   vGap := ScaleValue(2);
   vRadius := ScaleValue(8);
   ACanvas.Brush.Style := bsSolid;
-  ACanvas.Brush.Color := clUiCard;
+  ACanvas.Brush.Color := UiColor(urCard);
   ACanvas.FillRect(Rect(0, 0, AWidth, AHeader));
   for I := 0 to FGroups.Count - 1 do
   begin
@@ -1291,11 +1291,11 @@ begin
     vLeft := ColumnLeft(vGroup.FirstColumn, AWidth, ARuler) + vGap;
     vRight := ColumnLeft(vGroup.FirstColumn + vGroup.ColumnCount, AWidth, ARuler) - vGap;
     DrawRounded(ACanvas, Rect(vLeft, vGap * 2, vRight, AHeader - vGap * 2), vRadius,
-      TintColor(vGroup.Color, 78), TintColor(vGroup.Color, 78));
+      UiSurfaceTint(vGroup.Color, 78), UiSurfaceTint(vGroup.Color, 78));
     DrawRounded(ACanvas, Rect(vLeft, vGap * 2, vRight, vRow + vRadius), vRadius,
-      TintColor(vGroup.Color, 55), TintColor(vGroup.Color, 55));
+      UiSurfaceTint(vGroup.Color, 55), UiSurfaceTint(vGroup.Color, 55));
     ACanvas.Brush.Style := bsSolid;
-    ACanvas.Brush.Color := TintColor(vGroup.Color, 78);
+    ACanvas.Brush.Color := UiSurfaceTint(vGroup.Color, 78);
     ACanvas.FillRect(Rect(vLeft, vRow, vRight, vRow + vRadius));
     ACanvas.Brush.Style := bsClear;
     ACanvas.Font.Assign(Font);
@@ -1320,7 +1320,7 @@ begin
     ACanvas.Brush.Style := bsSolid;
     if (I > 0) and (FColumns[I].Group = FColumns[I - 1].Group) then
     begin
-      ACanvas.Pen.Color := TintColor(FGroups[FColumns[I].Group].Color, 60);
+      ACanvas.Pen.Color := UiSurfaceTint(FGroups[FColumns[I].Group].Color, 60);
       ACanvas.MoveTo(vLeft, vRow + ScaleValue(8));
       ACanvas.LineTo(vLeft, AHeader - ScaleValue(10));
     end;
@@ -1329,12 +1329,12 @@ begin
   ACanvas.Brush.Style := bsClear;
   ACanvas.Font.Assign(Font);
   ACanvas.Font.Name := cUiFontSemibold;
-  ACanvas.Font.Color := clUiText;
+  ACanvas.Font.Color := UiColor(urText);
   vRect := Rect(ScaleValue(4), 0, ARuler - ScaleValue(4), vRow);
   vText := FormatDateTime('ddd', FStartTime);
   ACanvas.TextRect(vRect, vText, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix]);
   ACanvas.Font.Name := cUiFontName;
-  ACanvas.Font.Color := clUiMuted;
+  ACanvas.Font.Color := UiColor(urMuted);
   vRect := Rect(ScaleValue(4), vRow, ARuler - ScaleValue(4), AHeader);
   vText := FormatDateTime('dd.mm', FStartTime);
   ACanvas.TextRect(vRect, vText, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix]);

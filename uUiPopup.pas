@@ -27,7 +27,7 @@ constructor TUiPopup.CreateFor(const AControl: TControl);
 begin
   inherited CreateNew(nil);
   BorderStyle := bsNone;
-  Color := clUiBorder;
+  Color := UiColor(urBorder);
   ApplyUiFont(Font);
   KeyPreview := True;
   OnDeactivate := PopupDeactivate;

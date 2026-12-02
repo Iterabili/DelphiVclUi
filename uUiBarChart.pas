@@ -101,7 +101,7 @@ uses
   Math, Forms, uUiTheme, uUiPaint, uUiCard;
 
 const
-  cPalette: array[0..3] of TColor = (clUiAccent, clUiInfo, clUiSuccess, clUiPurple);
+  cPalette: array[0..3] of TUiColorRole = (urAccent, urInfo, urSuccess, urPurple);
   cZoomStep = 1.5;
 
 procedure DrawTextIn(const ACanvas: TCanvas; const ARect: TRect; const AText: string; const AFlags: Cardinal);
@@ -161,10 +161,7 @@ var
 begin
   vSeries.Name := AName;
   vSeries.Values := Copy(AValues);
-  if AColor = clDefault then
-    vSeries.Color := cPalette[FSeries.Count mod Length(cPalette)]
-  else
-    vSeries.Color := AColor;
+  vSeries.Color := AColor;
   for vValue in vSeries.Values do
     if Frac(vValue) <> 0 then
       FIntegral := False;
@@ -210,6 +207,8 @@ end;
 function TUiBarChart.GetSeries(const AIndex: Integer): TUiBarChartSeries;
 begin
   Result := FSeries[AIndex];
+  if Result.Color = clDefault then
+    Result.Color := UiColor(cPalette[AIndex mod Length(cPalette)]);
 end;
 
 function TUiBarChart.GetSeriesCount: Integer;
@@ -370,7 +369,7 @@ var
   vPad: Integer;
 begin
   ACanvas.Brush.Style := bsSolid;
-  ACanvas.Brush.Color := clUiCard;
+  ACanvas.Brush.Color := UiColor(urCard);
   ACanvas.FillRect(Rect(0, 0, ClientWidth, ClientHeight));
   ACanvas.Font.Assign(Font);
   vPad := ScaleValue(14);
@@ -378,7 +377,7 @@ begin
   FSlot := 0;
   if (Length(FLabels) = 0) or (FSeries.Count = 0) then
   begin
-    ACanvas.Font.Color := clUiMuted;
+    ACanvas.Font.Color := UiColor(urMuted);
     DrawTextIn(ACanvas, FArea, FEmptyText, DT_CENTER);
   end
   else
@@ -390,7 +389,7 @@ begin
     else
       PaintHorizontal(ACanvas);
   end;
-  DrawRoundedFrame(ACanvas, Rect(0, 0, ClientWidth, ClientHeight), ScaleValue(12), SurfaceOf(Self), clUiBorder);
+  DrawRoundedFrame(ACanvas, Rect(0, 0, ClientWidth, ClientHeight), ScaleValue(12), SurfaceOf(Self), UiColor(urBorder));
 end;
 
 procedure TUiBarChart.PaintLegend(const ACanvas: TCanvas; var AArea: TRect);
@@ -415,10 +414,10 @@ begin
   for S := 0 to FSeries.Count - 1 do
   begin
     DrawRounded(ACanvas, Rect(vX, AArea.Top + (vTextH - vSwatch) div 2, vX + vSwatch,
-      AArea.Top + (vTextH - vSwatch) div 2 + vSwatch), ScaleValue(3), FSeries[S].Color, FSeries[S].Color);
+      AArea.Top + (vTextH - vSwatch) div 2 + vSwatch), ScaleValue(3), GetSeries(S).Color, GetSeries(S).Color);
     Inc(vX, vSwatch + ScaleValue(6));
     vTextW := ACanvas.TextWidth(FSeries[S].Name);
-    ACanvas.Font.Color := clUiText;
+    ACanvas.Font.Color := UiColor(urText);
     DrawTextIn(ACanvas, Rect(vX, AArea.Top, vX + vTextW, AArea.Top + vTextH), FSeries[S].Name, DT_LEFT);
     Inc(vX, vTextW + vGap);
   end;
@@ -485,7 +484,7 @@ begin
 
   if (FHoverIndex >= vFirst) and (FHoverIndex <= vLast) then
   begin
-    ACanvas.Brush.Color := clUiHover;
+    ACanvas.Brush.Color := UiColor(urHover);
     ACanvas.FillRect(SlotRect(FHoverIndex));
   end;
 
@@ -493,13 +492,13 @@ begin
   begin
     vY := FPlot.Bottom - Round(I * vStep / vTop * FPlot.Height);
     if I = 0 then
-      ACanvas.Pen.Color := clUiTableHeaderDivider
+      ACanvas.Pen.Color := UiColor(urTableHeaderDivider)
     else
-      ACanvas.Pen.Color := clUiBorder;
+      ACanvas.Pen.Color := UiColor(urBorder);
     ACanvas.Pen.Width := 1;
     ACanvas.MoveTo(FPlot.Left, vY);
     ACanvas.LineTo(FPlot.Right, vY);
-    ACanvas.Font.Color := clUiMuted;
+    ACanvas.Font.Color := UiColor(urMuted);
     DrawTextIn(ACanvas, Rect(FArea.Left, vY - vTextH div 2, FPlot.Left - ScaleValue(8), vY + vTextH div 2 + 1),
       FormatValue(vStep * I), DT_RIGHT);
   end;
@@ -524,7 +523,7 @@ begin
       vBar.Right := Max(vBar.Left + 1, Round(vLeft + S * (vBarW + vGap) + vBarW));
       vBar.Top := FPlot.Bottom - vBarH;
       vBar.Bottom := FPlot.Bottom;
-      PaintBar(ACanvas, vBar, FSeries[S].Color);
+      PaintBar(ACanvas, vBar, GetSeries(S).Color);
     end;
   end;
 
@@ -539,9 +538,9 @@ begin
       vX := FPlot.Left + Round((I - vFirst + 0.5) * FSlot);
       vLabelW := ACanvas.TextWidth(vText);
       if I = FHoverIndex then
-        ACanvas.Font.Color := clUiText
+        ACanvas.Font.Color := UiColor(urText)
       else
-        ACanvas.Font.Color := clUiMuted;
+        ACanvas.Font.Color := UiColor(urMuted);
       DrawTextIn(ACanvas, Rect(vX - vLabelW div 2 - 1, FPlot.Bottom + ScaleValue(6), vX + vLabelW div 2 + 2,
         FPlot.Bottom + ScaleValue(6) + vTextH), vText, DT_CENTER);
     end;
@@ -549,15 +548,15 @@ begin
   if IsZoomed then
   begin
     vTrack := Rect(FPlot.Left, FArea.Bottom - ScaleValue(4), FPlot.Right, FArea.Bottom);
-    DrawRounded(ACanvas, vTrack, ScaleValue(2), clUiDisabledFill, clUiDisabledFill);
+    DrawRounded(ACanvas, vTrack, ScaleValue(2), UiColor(urDisabledFill), UiColor(urDisabledFill));
     vThumb := vTrack;
     vThumb.Left := vTrack.Left + Round(vTrack.Width * FViewStart / Length(FLabels));
     vThumb.Right := Max(vThumb.Left + ScaleValue(8),
       vTrack.Left + Round(vTrack.Width * (FViewStart + FViewCount) / Length(FLabels)));
     if FDragging then
-      DrawRounded(ACanvas, vThumb, ScaleValue(2), clUiScrollThumbHot, clUiScrollThumbHot)
+      DrawRounded(ACanvas, vThumb, ScaleValue(2), UiColor(urScrollThumbHot), UiColor(urScrollThumbHot))
     else
-      DrawRounded(ACanvas, vThumb, ScaleValue(2), clUiScrollThumb, clUiScrollThumb);
+      DrawRounded(ACanvas, vThumb, ScaleValue(2), UiColor(urScrollThumb), UiColor(urScrollThumb));
   end;
 end;
 
@@ -591,7 +590,7 @@ begin
 
   if (FHoverIndex >= 0) and (FHoverIndex < vCount) then
   begin
-    ACanvas.Brush.Color := clUiHover;
+    ACanvas.Brush.Color := UiColor(urHover);
     ACanvas.FillRect(SlotRect(FHoverIndex));
   end;
 
@@ -599,15 +598,15 @@ begin
   begin
     vX := FPlot.Left + Round(I * vStep / vTop * FPlot.Width);
     if I = 0 then
-      ACanvas.Pen.Color := clUiTableHeaderDivider
+      ACanvas.Pen.Color := UiColor(urTableHeaderDivider)
     else
-      ACanvas.Pen.Color := clUiBorder;
+      ACanvas.Pen.Color := UiColor(urBorder);
     ACanvas.Pen.Width := 1;
     ACanvas.MoveTo(vX, FPlot.Top);
     ACanvas.LineTo(vX, FPlot.Bottom);
     vText := FormatValue(vStep * I);
     vTextW := ACanvas.TextWidth(vText);
-    ACanvas.Font.Color := clUiMuted;
+    ACanvas.Font.Color := UiColor(urMuted);
     DrawTextIn(ACanvas, Rect(vX - vTextW div 2 - 1, FPlot.Bottom + ScaleValue(6), vX + vTextW div 2 + 2,
       FPlot.Bottom + ScaleValue(6) + vTextH), vText, DT_CENTER);
   end;
@@ -632,9 +631,9 @@ begin
   begin
     vRowTop := FPlot.Top + I * FSlot;
     if I = FHoverIndex then
-      ACanvas.Font.Color := clUiText
+      ACanvas.Font.Color := UiColor(urText)
     else
-      ACanvas.Font.Color := clUiMuted;
+      ACanvas.Font.Color := UiColor(urMuted);
     DrawTextIn(ACanvas, Rect(FArea.Left, Round(vRowTop), FPlot.Left - ScaleValue(10), Round(vRowTop + FSlot)),
       FLabels[I], DT_RIGHT or DT_END_ELLIPSIS);
     for S := 0 to FSeries.Count - 1 do
@@ -646,10 +645,10 @@ begin
       vBar.Right := FPlot.Left + vBarW;
       vBar.Top := Round(vRowTop + (FSlot - vGroup) / 2 + S * (vBarH + vGap));
       vBar.Bottom := Max(vBar.Top + 1, Round(vRowTop + (FSlot - vGroup) / 2 + S * (vBarH + vGap) + vBarH));
-      PaintBar(ACanvas, vBar, FSeries[S].Color);
+      PaintBar(ACanvas, vBar, GetSeries(S).Color);
       if FSeries.Count = 1 then
       begin
-        ACanvas.Font.Color := clUiText;
+        ACanvas.Font.Color := UiColor(urText);
         DrawTextIn(ACanvas, Rect(vBar.Right + ScaleValue(6), Round(vRowTop), FArea.Right, Round(vRowTop + FSlot)),
           FormatValue(ValueAt(S, I)), DT_LEFT);
       end;

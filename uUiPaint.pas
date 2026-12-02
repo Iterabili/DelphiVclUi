@@ -36,7 +36,7 @@ begin
   ATarget.Name := cUiFontName;
   ATarget.Size := Max(1, ASource.Size - 1);
   ATarget.Style := [];
-  ATarget.Color := clUiMuted;
+  ATarget.Color := UiColor(urMuted);
 end;
 
 function TitleHeight(const AControl: TControl; const ATitle: string; const AFont: TFont): Integer;

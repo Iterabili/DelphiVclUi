@@ -144,7 +144,7 @@ const
 constructor TUiPlanItem.Create;
 begin
   inherited Create;
-  Color := clUiInfo;
+  Color := UiColor(urInfo);
   FillColor := clNone;
 end;
 
@@ -173,7 +173,7 @@ begin
   FGridStep := 8;
   DoubleBuffered := True;
   ControlStyle := ControlStyle + [csClickEvents, csDoubleClicks, csOpaque] - [csCaptureMouse];
-  Color := clUiBg;
+  Color := UiColor(urBg);
   ParentFont := False;
   ApplyUiFont(Font);
 end;
@@ -558,7 +558,7 @@ begin
   while vStep * AScale < ScaleValue(6) do
     vStep := vStep * 4;
   Canvas.Pen.Width := 1;
-  Canvas.Pen.Color := TintColor(clUiBorder, 25);
+  Canvas.Pen.Color := UiSurfaceTint(UiColor(urBorder), 25);
   for I := Ceil((vRect.Left - AOrigin.X) / (AScale * vStep)) to
     Floor((vRect.Right - 1 - AOrigin.X) / (AScale * vStep)) do
   begin
@@ -588,7 +588,7 @@ begin
   vRect.Right := Max(vRect.Left + ScaleValue(4), vRect.Right);
   vRect.Bottom := Max(vRect.Top + ScaleValue(4), vRect.Bottom);
   Canvas.Pen.Width := ScaleValue(2);
-  Canvas.Pen.Color := clUiDanger;
+  Canvas.Pen.Color := UiColor(urDanger);
   Canvas.Brush.Style := bsClear;
   Canvas.Rectangle(vRect);
   Canvas.Brush.Style := bsSolid;
@@ -606,15 +606,15 @@ begin
   if AItem.FillColor <> clNone then
     Canvas.Brush.Color := AItem.FillColor
   else if vGroup then
-    Canvas.Brush.Color := TintColor(AItem.Color, 90)
+    Canvas.Brush.Color := UiSurfaceTint(AItem.Color, 90)
   else
-    Canvas.Brush.Color := clUiCard;
+    Canvas.Brush.Color := UiColor(urCard);
   Canvas.Pen.Color := AItem.Color;
   Canvas.Pen.Width := 1;
   if vSelected then
   begin
-    Canvas.Brush.Color := clUiRowSelected;
-    Canvas.Pen.Color := clUiAccent;
+    Canvas.Brush.Color := UiColor(urRowSelected);
+    Canvas.Pen.Color := UiColor(urAccent);
     Canvas.Pen.Width := ScaleValue(2);
   end;
   Canvas.Rectangle(ARect);
@@ -632,7 +632,7 @@ begin
 
   vNameRect := ARect;
   vNameRect.Bottom := Min(ARect.Bottom, ARect.Top + Canvas.TextHeight('Wg') + ScaleValue(3));
-  DrawLabel(AItem.Name, vNameRect, clUiText, DT_LEFT);
+  DrawLabel(AItem.Name, vNameRect, UiColor(urText), DT_LEFT);
 
   if AItem.Detail <> '' then
   begin
@@ -640,7 +640,7 @@ begin
     vDetailsRect.Top := vNameRect.Bottom;
     vDetailsRect.Bottom := Min(ARect.Bottom, vDetailsRect.Top + Canvas.TextHeight('Wg'));
     if vDetailsRect.Height >= Canvas.TextHeight('Wg') then
-      DrawLabel(AItem.Detail, vDetailsRect, clUiText, DT_LEFT);
+      DrawLabel(AItem.Detail, vDetailsRect, UiColor(urText), DT_LEFT);
   end;
 end;
 
@@ -662,7 +662,7 @@ begin
   vHasItems := False;
   if FEditable then
   begin
-    Canvas.Pen.Color := clUiBorder;
+    Canvas.Pen.Color := UiColor(urBorder);
     Canvas.Pen.Width := 1;
     vRect := PlanRectToClient(FPlanBounds, vScale, vOrigin);
     Canvas.Rectangle(vRect);
@@ -692,12 +692,12 @@ begin
   end;
   if FEditable and Assigned(FSelectedItem) and FSelectedItem.Placed then
   begin
-    Canvas.Brush.Color := clUiAccent;
+    Canvas.Brush.Color := UiColor(urAccent);
     Canvas.FillRect(ResizeGrip(ItemRect(FSelectedItem, vScale, vOrigin)));
   end;
   if not FEditable and Assigned(FSelectedItem) and FSelectedItem.Placed then
   begin
-    Canvas.Pen.Color := clUiAccent;
+    Canvas.Pen.Color := UiColor(urAccent);
     Canvas.Pen.Width := ScaleValue(3);
     Canvas.Brush.Style := bsClear;
     Canvas.Rectangle(ItemRect(FSelectedItem, vScale, vOrigin));
@@ -708,14 +708,14 @@ begin
 
   Canvas.Font.Assign(Font);
   if not vHasItems and (FEmptyText <> '') then
-    DrawLabel(FEmptyText, ClientRect, clUiMuted, DT_CENTER);
+    DrawLabel(FEmptyText, ClientRect, UiColor(urMuted), DT_CENTER);
   if FFooterText <> '' then
   begin
     vRect := ClientRect;
     vRect.Top := vRect.Bottom - ScaleValue(26);
     Canvas.Brush.Color := Color;
     Canvas.FillRect(vRect);
-    DrawLabel(FFooterText, vRect, clUiMuted, DT_CENTER);
+    DrawLabel(FFooterText, vRect, UiColor(urMuted), DT_CENTER);
   end;
 end;
 

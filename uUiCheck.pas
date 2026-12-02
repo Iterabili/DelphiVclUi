@@ -141,31 +141,31 @@ begin
   vBox := Rect(0, (Height - vSize) div 2, vSize, (Height - vSize) div 2 + vSize);
   if not Enabled then
   begin
-    vFill := clUiDisabledFill;
-    vBorder := clUiDisabledFill;
+    vFill := UiColor(urDisabledFill);
+    vBorder := UiColor(urDisabledFill);
   end
   else if FChecked then
   begin
-    vFill := clUiAccent;
-    vBorder := clUiAccent;
+    vFill := UiColor(urAccent);
+    vBorder := UiColor(urAccent);
   end
   else
   begin
-    vFill := clUiCard;
+    vFill := UiColor(urCard);
     if Focused and not FMouseFocus then
-      vBorder := clUiAccent
+      vBorder := UiColor(urAccent)
     else
-      vBorder := clUiMuted;
+      vBorder := UiColor(urMuted);
   end;
   DrawRounded(Canvas, vBox, ScaleValue(4), vFill, vBorder);
   if FChecked then
-    DrawCheckMark(Canvas, vBox, clWhite, ScaleValue(2));
+    DrawCheckMark(Canvas, vBox, UiContrastText(vFill), ScaleValue(2));
 
   Canvas.Font.Assign(Font);
   if Enabled then
-    Canvas.Font.Color := clUiText
+    Canvas.Font.Color := UiColor(urText)
   else
-    Canvas.Font.Color := clUiDisabledText;
+    Canvas.Font.Color := UiColor(urDisabledText);
   Canvas.Brush.Style := bsClear;
   vTextRect := Rect(vSize + ScaleValue(8), 0, Width, Height);
   vCaption := Caption;

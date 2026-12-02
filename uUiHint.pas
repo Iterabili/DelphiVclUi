@@ -40,7 +40,7 @@ begin
   AFont.Assign(Screen.HintFont);
   AFont.Name := cUiFontName;
   AFont.Height := -Px(13);
-  AFont.Color := clUiText;
+  AFont.Color := UiColor(urText);
 end;
 
 procedure TUiHintWindow.CreateParams(var Params: TCreateParams);
@@ -92,9 +92,9 @@ var
 begin
   vRect := ClientRect;
   Canvas.Brush.Style := bsSolid;
-  Canvas.Brush.Color := clUiCard;
+  Canvas.Brush.Color := UiColor(urCard);
   Canvas.FillRect(vRect);
-  DrawRounded(Canvas, vRect, Px(cRadius), clUiCard, clUiBorder);
+  DrawRounded(Canvas, vRect, Px(cRadius), UiColor(urCard), UiColor(urBorder));
   AssignHintFont(Canvas.Font);
   Canvas.Brush.Style := bsClear;
   InflateRect(vRect, -Px(cPadding), -Px(cPadding) + Px(1));
