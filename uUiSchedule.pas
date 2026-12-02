@@ -1380,9 +1380,9 @@ begin
     end
     else
       vMoveAxes := [];
-    if vResizeHandle in [cResizeTop, cResizeBottom] then
+    if (vResizeHandle = cResizeTop) or (vResizeHandle = cResizeBottom) then
       vCursor := crSizeNS
-    else if (vResizeHandle in [cResizeLeft, cResizeRight]) or
+    else if (vResizeHandle = cResizeLeft) or (vResizeHandle = cResizeRight) or
       ((usaColumns in vMoveAxes) and not (usaTime in vMoveAxes)) then
       vCursor := crSizeWE
     else
