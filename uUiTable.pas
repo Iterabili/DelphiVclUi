@@ -247,6 +247,7 @@ type
     property OnHeaderClick: TUiTableColumnEvent read FOnHeaderClick write FOnHeaderClick;
     property OnKeyDown;
     property OnMouseDown;
+    property OnMouseLeave;
     property OnMouseMove;
     property OnMouseUp;
     property OnSelect: TNotifyEvent read FOnSelect write FOnSelect;
