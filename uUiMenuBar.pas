@@ -39,10 +39,141 @@ type
     property Visible;
   end;
 
+procedure ShowUiContextMenu(const AAnchor: TControl; const APosition: TPoint;
+  const AItems: array of string; const APick: TProc<Integer>);
+
 implementation
 
 uses
-  Forms, Math, System.Types, System.UITypes, uUiTheme, uUiPaint;
+  Forms, Math, System.Types, System.UITypes, uUiTheme, uUiPaint, uUiPopup, uUiListBox;
+
+const
+  WM_UI_SHOW_CONTEXT_MENU = WM_APP + 425;
+
+type
+  TUiContextMenu = class(TUiPopup)
+  private
+    FList: TUiListBox;
+    FPick: TProc<Integer>;
+    procedure SelectItem(const AIndex: Integer);
+    procedure ListMouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
+    procedure ListMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+    procedure ListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure WMShowContextMenu(var Message: TMessage); message WM_UI_SHOW_CONTEXT_MENU;
+  protected
+    procedure Closed; override;
+  public
+    constructor CreateMenu(const AAnchor: TControl; const APosition: TPoint;
+      const AItems: array of string; const APick: TProc<Integer>);
+    procedure QueueShow;
+  end;
+
+constructor TUiContextMenu.CreateMenu(const AAnchor: TControl; const APosition: TPoint;
+  const AItems: array of string; const APick: TProc<Integer>);
+var
+  vItem: string;
+  vWorkArea: TRect;
+  vWidth, vRows, vX, vY, vFrame: Integer;
+begin
+  inherited CreateFor(AAnchor);
+  if Assigned(PopupParent) then
+    PopupParent.InsertComponent(Self);
+  FPick := APick;
+  FList := TUiListBox.Create(Self);
+  FList.Parent := Self;
+  FList.ShowFrame := False;
+  FList.Font.Assign(Font);
+  FList.ItemHeight := ScaleValue(30);
+  FList.OnMouseMove := ListMouseMove;
+  FList.OnMouseUp := ListMouseUp;
+  FList.OnKeyDown := ListKeyDown;
+
+  Canvas.Font.Assign(FList.Font);
+  vWidth := ScaleValue(160);
+  for vItem in AItems do
+  begin
+    FList.Items.Add(vItem);
+    vWidth := Max(vWidth, Canvas.TextWidth(vItem) + ScaleValue(32));
+  end;
+
+  vWorkArea := Screen.MonitorFromPoint(APosition).WorkareaRect;
+  vFrame := ScaleValue(1);
+  vRows := Min(FList.Items.Count, Max(1, (vWorkArea.Height - 2 * vFrame) div FList.ItemHeight));
+  vRows := Min(vRows, 10);
+  ClientWidth := Min(vWidth, vWorkArea.Width);
+  ClientHeight := vRows * FList.ItemHeight + 2 * vFrame;
+  FList.SetBounds(vFrame, vFrame, ClientWidth - 2 * vFrame, ClientHeight - 2 * vFrame);
+  FList.ItemIndex := 0;
+  ActiveControl := FList;
+
+  vX := EnsureRange(APosition.X, vWorkArea.Left, Max(vWorkArea.Left, vWorkArea.Right - Width));
+  vY := APosition.Y;
+  if vY + Height > vWorkArea.Bottom then
+    Dec(vY, Height);
+  vY := EnsureRange(vY, vWorkArea.Top, Max(vWorkArea.Top, vWorkArea.Bottom - Height));
+  SetBounds(vX, vY, Width, Height);
+end;
+
+procedure TUiContextMenu.SelectItem(const AIndex: Integer);
+var
+  vPick: TProc<Integer>;
+begin
+  if (AIndex < 0) or (AIndex >= FList.Items.Count) or not Assigned(FPick) then
+    Exit;
+  vPick := FPick;
+  Close;
+  vPick(AIndex);
+end;
+
+procedure TUiContextMenu.Closed;
+begin
+  FPick := nil;
+end;
+
+procedure TUiContextMenu.ListMouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
+var
+  vIndex: Integer;
+begin
+  vIndex := FList.ItemAtPos(Point(X, Y), True);
+  if (vIndex >= 0) and (FList.ItemIndex <> vIndex) then
+    FList.ItemIndex := vIndex;
+end;
+
+procedure TUiContextMenu.ListMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  if Button = mbLeft then
+    SelectItem(FList.ItemAtPos(Point(X, Y), True));
+end;
+
+procedure TUiContextMenu.ListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if Key = VK_RETURN then
+  begin
+    Key := 0;
+    SelectItem(FList.ItemIndex);
+  end;
+end;
+
+procedure TUiContextMenu.QueueShow;
+begin
+  if not PostMessage(Handle, WM_UI_SHOW_CONTEXT_MENU, 0, 0) then
+    Free;
+end;
+
+procedure TUiContextMenu.WMShowContextMenu(var Message: TMessage);
+begin
+  if Assigned(PopupParent) and not PopupParent.Visible then
+    Release
+  else
+    Show;
+end;
+
+procedure ShowUiContextMenu(const AAnchor: TControl; const APosition: TPoint;
+  const AItems: array of string; const APick: TProc<Integer>);
+begin
+  if (Length(AItems) > 0) and Assigned(APick) then
+    TUiContextMenu.CreateMenu(AAnchor, APosition, AItems, APick).QueueShow;
+end;
 
 constructor TUiMenuBar.Create(AOwner: TComponent);
 begin

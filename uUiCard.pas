@@ -109,7 +109,7 @@ end;
 
 procedure TUiCard.Paint;
 begin
-  Canvas.Brush.Color := UiColor(urBg);
+  Canvas.Brush.Color := SurfaceOf(Self);
   Canvas.FillRect(ClientRect);
   DrawRounded(Canvas, ClientRect, ScaleValue(10), UiColor(urCard), UiColor(urBorder));
   if FTitle <> '' then

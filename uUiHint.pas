@@ -3,7 +3,7 @@
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms;
+  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ExtCtrls;
 
 type
   TUiHintWindow = class(THintWindow)
@@ -21,10 +21,22 @@ type
     procedure ActivateHint(Rect: TRect; const AHint: string); override;
   end;
 
+  TUiValidationHint = class(TComponent)
+  private
+    FWindow: TUiHintWindow;
+    FTimer: TTimer;
+    FHideAt: UInt64;
+    procedure TimerTick(Sender: TObject);
+  public
+    constructor Create(AOwner: TComponent); override;
+    procedure ShowHint(const AControl: TWinControl; const AText: string);
+    procedure Hide;
+  end;
+
 implementation
 
 uses
-  Math, uUiTheme, uUiPaint;
+  Math, Types, uUiTheme, uUiPaint;
 
 const
   cPadding = 10;
@@ -103,12 +115,65 @@ begin
   Canvas.Brush.Style := bsSolid;
 end;
 
+constructor TUiValidationHint.Create(AOwner: TComponent);
+begin
+  inherited;
+  FWindow := TUiHintWindow.Create(Self);
+  FTimer := TTimer.Create(Self);
+  FTimer.Enabled := False;
+  FTimer.Interval := 100;
+  FTimer.OnTimer := TimerTick;
+end;
+
+procedure TUiValidationHint.ShowHint(const AControl: TWinControl; const AText: string);
+var
+  vAnchor, vBelow: TPoint;
+  vWorkArea, vBounds: TRect;
+  vX, vY, vGap: Integer;
+begin
+  Hide;
+  if AText = '' then
+    Exit;
+  vAnchor := AControl.ClientToScreen(Point(0, 0));
+  vBelow := AControl.ClientToScreen(Point(0, AControl.ClientHeight));
+  vWorkArea := Screen.MonitorFromPoint(vAnchor).WorkareaRect;
+  vBounds := FWindow.CalcHintRect(Min(vWorkArea.Width, AControl.ScaleValue(420)), AText, nil);
+  vGap := AControl.ScaleValue(4);
+  vX := EnsureRange(vAnchor.X, vWorkArea.Left, Max(vWorkArea.Left, vWorkArea.Right - vBounds.Width));
+  vY := vBelow.Y + vGap;
+  if vY + vBounds.Height > vWorkArea.Bottom then
+    vY := vAnchor.Y - vBounds.Height - vGap;
+  vY := EnsureRange(vY, vWorkArea.Top, Max(vWorkArea.Top, vWorkArea.Bottom - vBounds.Height));
+  OffsetRect(vBounds, vX, vY);
+  FWindow.ActivateHint(vBounds, AText);
+  FHideAt := GetTickCount64 + 2500;
+  FTimer.Enabled := True;
+end;
+
+procedure TUiValidationHint.Hide;
+begin
+  FTimer.Enabled := False;
+  if FWindow.HandleAllocated then
+    ShowWindow(FWindow.Handle, SW_HIDE);
+end;
+
+procedure TUiValidationHint.TimerTick(Sender: TObject);
+begin
+  if (GetTickCount64 >= FHideAt) or ((Owner is TCustomForm) and
+    (Screen.ActiveCustomForm <> TCustomForm(Owner))) then
+    Hide;
+end;
+
 initialization
+  RegisterClass(TUiValidationHint);
   HintWindowClass := TUiHintWindow;
   if Assigned(Application) and Application.ShowHint then
   begin
     Application.ShowHint := False;
     Application.ShowHint := True;
   end;
+
+finalization
+  UnRegisterClass(TUiValidationHint);
 
 end.

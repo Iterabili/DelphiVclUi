@@ -33,11 +33,12 @@ type
 function UiMessageDlg(const AMessage: string; const AKind: TMsgDlgType; const AButtons: TMsgDlgButtons;
   const AHelpContext: Integer = 0): TModalResult;
 procedure ShowUiMessage(const AMessage: string);
+function UiInputQuery(const AOwner: TCustomForm; const ACaption, APrompt: string; var AValue: string): Boolean;
 
 implementation
 
 uses
-  Math, Menus, Types, StdCtrls, uUiButton, uUiMemo;
+  Math, Menus, Types, StdCtrls, uUiButton, uUiMemo, uUiEdit;
 
 function UiMessageDlg(const AMessage: string; const AKind: TMsgDlgType; const AButtons: TMsgDlgButtons;
   const AHelpContext: Integer): TModalResult;
@@ -131,6 +132,66 @@ end;
 procedure ShowUiMessage(const AMessage: string);
 begin
   UiMessageDlg(AMessage, TMsgDlgType.mtInformation, [TMsgDlgBtn.mbOK]);
+end;
+
+function UiInputQuery(const AOwner: TCustomForm; const ACaption, APrompt: string; var AValue: string): Boolean;
+var
+  vDialog: TUiForm;
+  vLabel: TLabel;
+  vEdit: TUiEdit;
+  vButton: TUiButton;
+  vPromptRect: TRect;
+  vMargin, vWidth, vTop, vButtonWidth, vButtonHeight, vGap: Integer;
+begin
+  vDialog := TUiForm.CreateNew(AOwner);
+  try
+    vDialog.Caption := ACaption;
+    vDialog.BorderStyle := bsDialog;
+    vDialog.Position := poOwnerFormCenter;
+    vDialog.PopupMode := pmExplicit;
+    vDialog.PopupParent := AOwner;
+    vDialog.ClientWidth := vDialog.ScaleValue(440);
+    vMargin := vDialog.ScaleValue(16);
+    vGap := vDialog.ScaleValue(8);
+    vWidth := vDialog.ClientWidth - 2 * vMargin;
+    vButtonWidth := vDialog.ScaleValue(100);
+    vButtonHeight := vDialog.ScaleValue(34);
+    vPromptRect := Rect(0, 0, vWidth, 0);
+    vDialog.Canvas.Font.Assign(vDialog.Font);
+    DrawText(vDialog.Canvas.Handle, PChar(APrompt), Length(APrompt), vPromptRect,
+      DT_CALCRECT or DT_WORDBREAK or DT_NOPREFIX);
+
+    vLabel := AddUiLabel(vDialog, APrompt, vMargin, vMargin);
+    vLabel.AutoSize := False;
+    vLabel.WordWrap := True;
+    vLabel.ShowAccelChar := False;
+    vLabel.SetBounds(vMargin, vMargin, vWidth, Max(vPromptRect.Height, vDialog.ScaleValue(18)));
+
+    vEdit := TUiEdit.Create(vDialog);
+    vEdit.Parent := vDialog;
+    vTop := vLabel.Top + vLabel.Height + vGap;
+    vEdit.SetBounds(vMargin, vTop, vWidth, vButtonHeight);
+    vEdit.Text := AValue;
+    vLabel.FocusControl := vEdit;
+    vDialog.ActiveControl := vEdit;
+    vEdit.SelectAll;
+
+    Inc(vTop, vButtonHeight + vMargin);
+    vButton := AddUiButton(vDialog, 'ОК', vDialog.ClientWidth - vMargin - 2 * vButtonWidth - vGap,
+      vTop, vButtonWidth, vButtonHeight, ubkPrimary, nil);
+    vButton.Default := True;
+    vButton.ModalResult := mrOk;
+    vButton := AddUiButton(vDialog, 'Отмена', vDialog.ClientWidth - vMargin - vButtonWidth,
+      vTop, vButtonWidth, vButtonHeight, ubkSecondary, nil);
+    vButton.Cancel := True;
+    vButton.ModalResult := mrCancel;
+    vDialog.ClientHeight := vTop + vButtonHeight + vMargin;
+    Result := vDialog.ShowModal = mrOk;
+    if Result then
+      AValue := vEdit.Text;
+  finally
+    vDialog.Free;
+  end;
 end;
 
 constructor TUiForm.CreateNew(AOwner: TComponent; Dummy: Integer);
