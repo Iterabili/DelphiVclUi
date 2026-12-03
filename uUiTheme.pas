@@ -79,6 +79,7 @@ function UiCustomPalette(const ADark: Boolean; const ABackground, ASurface, ATex
 function UiBlend(const AColor, ATarget: TColor; const APercent: Integer): TColor;
 function UiSurfaceTint(const AColor: TColor; const APercent: Integer): TColor;
 function UiContrastText(const ABackground: TColor): TColor;
+function UiReadableText(const APreferred, ABackground: TColor): TColor;
 function UiContrast(const AFirst, ASecond: TColor): Double;
 function CurrentUiPalette: TUiThemePalette;
 procedure SetUiPalette(const APalette: TUiThemePalette);
@@ -110,7 +111,7 @@ const
     $004B96F0, $005DA5F7, $003988E1, $00322D2A, $003E3125,
     $00523D2D, $00483F39, $00958EFF, $00383044, $0067567D,
     $0034302D, $009D9087, $0065BDFA, $0091CB83, $00625851,
-    $008E8177, $00302926, $00695D55, $00F5BE81, $00DFABEC));
+    $008E8177, $00302926, $00695D55, $00F5BE81, $00FF70AD));
 
 var
   GIconFontName: string;
@@ -216,6 +217,16 @@ begin
     Result := clWhite
   else
     Result := clBlack;
+end;
+
+function UiReadableText(const APreferred, ABackground: TColor): TColor;
+begin
+  Result := APreferred;
+  if UiContrast(Result, ABackground) >= 4.5 then
+    Exit;
+  Result := UiColor(urText);
+  if UiContrast(Result, ABackground) < 4.5 then
+    Result := UiContrastText(ABackground);
 end;
 
 function UiCustomPalette(const ADark: Boolean; const ABackground, ASurface, AText, AAccent: TColor): TUiThemePalette;

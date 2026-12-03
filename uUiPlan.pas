@@ -6,6 +6,9 @@ uses
   System.Classes, System.Types, Winapi.Messages, Vcl.Controls, Vcl.Graphics;
 
 type
+  TUiPlanEdge = (upeLeft, upeTop, upeRight, upeBottom);
+  TUiPlanEdges = set of TUiPlanEdge;
+
   TUiPlanItem = class
   public
     Name: string;
@@ -27,6 +30,8 @@ type
   public
     function ValidatePlacement(const AItem: TUiPlanItem; const ABounds: TRect): string; virtual;
     procedure ApplyPlacement(const AItem: TUiPlanItem; const ABounds: TRect); virtual;
+    function ValidateResize(const AItem: TUiPlanItem; const ABounds: TRect): string; virtual;
+    procedure ApplyResize(const AItem: TUiPlanItem; const ABounds: TRect); virtual;
     property Count: Integer read GetCount;
     property Items[const AIndex: Integer]: TUiPlanItem read GetItem;
   end;
@@ -48,9 +53,9 @@ type
     FEmptyText, FFooterText: string;
     FSelectedItem, FDragItem: TUiPlanItem;
     FDragStart: TPoint;
-    FDragBounds, FPreviewBounds: TRect;
+    FDragBounds, FPreviewBounds, FLastValidBounds: TRect;
     FDragScale: Double;
-    FResizing: Boolean;
+    FResizeEdges: TUiPlanEdges;
     FPlacementHint: string;
     FOnSelectionChanged, FOnPlacementHintChanged, FOnLayoutChanged: TNotifyEvent;
     procedure SetSource(const AValue: TUiPlanSource);
@@ -65,16 +70,20 @@ type
     procedure ZoomAt(const AFactor: Double; const APoint: TPoint);
     procedure StopPanning;
     procedure UpdateDrag(const X, Y: Integer);
+    procedure UpdateResizeCursor(const APoint: TPoint);
     function PlacedBounds: TRect;
     function DisplayBounds(const AItem: TUiPlanItem): TRect;
     function AbsoluteBounds(const AItem: TUiPlanItem): TRect;
     function ItemRect(const AItem: TUiPlanItem; const AScale: Double; const AOrigin: TPoint): TRect;
-    function ResizeGrip(const ARect: TRect): TRect;
+    function ResizeEdgesAt(const ARect: TRect; const APoint: TPoint): TUiPlanEdges;
+    procedure DrawResizeGrips(const ARect: TRect);
     procedure DrawLabel(const AText: string; const ARect: TRect; const AColor: TColor; const AFlags: Cardinal);
     procedure DrawGrid(const ARect: TRect; const AScale: Double; const AOrigin: TPoint);
     procedure DrawItem(const AItem: TUiPlanItem; const ARect: TRect; const AScale: Double;
       const AOrigin: TPoint);
     procedure DrawInvalidPlacement(const AScale: Double; const AOrigin: TPoint);
+    function RoomLabelRect(const AItem: TUiPlanItem; const ARoom: TRect; const AHeight: Integer;
+      const AScale: Double; const AOrigin: TPoint): TRect;
     procedure WMCaptureChanged(var AMessage: TMessage); message WM_CAPTURECHANGED;
     procedure CMHintShow(var AMessage: TCMHintShow); message CM_HINTSHOW;
   protected
@@ -95,6 +104,7 @@ type
     procedure DataChanged;
     procedure Projection(out AScale: Double; out AOrigin: TPoint);
     function PlanRectToClient(const ARect: TRect; const AScale: Double; const AOrigin: TPoint): TRect;
+    function VisiblePlanBounds: TRect;
     function ItemAt(const X, Y: Integer): TUiPlanItem;
     procedure PanBy(const ADX, ADY: Integer);
     procedure ZoomBy(const AFactor: Double);
@@ -134,7 +144,7 @@ type
 implementation
 
 uses
-  Winapi.Windows, System.Math, System.SysUtils, uUiTheme;
+  Winapi.Windows, System.Math, System.SysUtils, System.UITypes, uUiTheme;
 
 const
   cMinZoom = 0.25;
@@ -161,6 +171,24 @@ end;
 procedure TUiPlanSource.ApplyPlacement(const AItem: TUiPlanItem; const ABounds: TRect);
 begin
   AItem.Bounds := ABounds;
+end;
+
+function TUiPlanSource.ValidateResize(const AItem: TUiPlanItem; const ABounds: TRect): string;
+begin
+  Result := ValidatePlacement(AItem, ABounds);
+end;
+
+procedure TUiPlanSource.ApplyResize(const AItem: TUiPlanItem; const ABounds: TRect);
+var
+  I: Integer;
+  vDelta: TPoint;
+begin
+  vDelta := AItem.Bounds.TopLeft - ABounds.TopLeft;
+  if vDelta <> Point(0, 0) then
+    for I := 0 to Count - 1 do
+      if Items[I].Placed and (Items[I].ParentItem = AItem) then
+        OffsetRect(Items[I].Bounds, vDelta.X, vDelta.Y);
+  ApplyPlacement(AItem, ABounds);
 end;
 
 
@@ -327,6 +355,18 @@ begin
     AOrigin.X + Round(ARect.Right * AScale), AOrigin.Y + Round(ARect.Bottom * AScale));
 end;
 
+function TUiPlan.VisiblePlanBounds: TRect;
+var
+  vScale: Double;
+  vOrigin: TPoint;
+  vViewport: TRect;
+begin
+  Projection(vScale, vOrigin);
+  vViewport := GetViewport;
+  Result := Rect(Ceil((vViewport.Left - vOrigin.X) / vScale), Ceil((vViewport.Top - vOrigin.Y) / vScale),
+    Floor((vViewport.Right - vOrigin.X) / vScale), Floor((vViewport.Bottom - vOrigin.Y) / vScale));
+end;
+
 procedure TUiPlan.LimitPan;
 var
   vBounds, vViewport: TRect;
@@ -442,8 +482,8 @@ end;
 
 function TUiPlan.DisplayBounds(const AItem: TUiPlanItem): TRect;
 begin
-  if (AItem = FDragItem) and (FPlacementHint = '') then
-    Result := FPreviewBounds
+  if AItem = FDragItem then
+    Result := FLastValidBounds
   else
     Result := AItem.Bounds;
 end;
@@ -473,7 +513,10 @@ begin
   Result := DisplayBounds(AItem);
   if Assigned(AItem.ParentItem) then
   begin
-    vParentBounds := DisplayBounds(AItem.ParentItem);
+    if (AItem.ParentItem = FDragItem) and (FResizeEdges <> []) then
+      vParentBounds := FDragBounds
+    else
+      vParentBounds := DisplayBounds(AItem.ParentItem);
     OffsetRect(Result, vParentBounds.Left, vParentBounds.Top);
   end;
 end;
@@ -484,11 +527,41 @@ begin
   Result := PlanRectToClient(AbsoluteBounds(AItem), AScale, AOrigin);
 end;
 
-function TUiPlan.ResizeGrip(const ARect: TRect): TRect;
+function TUiPlan.ResizeEdgesAt(const ARect: TRect; const APoint: TPoint): TUiPlanEdges;
+var
+  vX, vY: Integer;
+  vHit: TRect;
 begin
-  Result := ARect;
-  Result.Left := Max(Result.Left, Result.Right - ScaleValue(10));
-  Result.Top := Max(Result.Top, Result.Bottom - ScaleValue(10));
+  Result := [];
+  vHit := ARect;
+  InflateRect(vHit, ScaleValue(3), ScaleValue(3));
+  if not PtInRect(vHit, APoint) then
+    Exit;
+  vX := Min(ScaleValue(8), ARect.Width div 3);
+  vY := Min(ScaleValue(8), ARect.Height div 3);
+  if APoint.X <= ARect.Left + vX then
+    Include(Result, upeLeft)
+  else if APoint.X >= ARect.Right - vX then
+    Include(Result, upeRight);
+  if APoint.Y <= ARect.Top + vY then
+    Include(Result, upeTop)
+  else if APoint.Y >= ARect.Bottom - vY then
+    Include(Result, upeBottom);
+end;
+
+procedure TUiPlan.DrawResizeGrips(const ARect: TRect);
+var
+  X, Y, vSize: Integer;
+begin
+  vSize := Max(1, Min(ScaleValue(4), Min(ARect.Width, ARect.Height) div 4));
+  Canvas.Brush.Color := UiColor(urAccent);
+  for X := 0 to 2 do
+    for Y := 0 to 2 do
+      if (X <> 1) or (Y <> 1) then
+        Canvas.FillRect(Rect(ARect.Left + (ARect.Width - vSize) * X div 2,
+          ARect.Top + (ARect.Height - vSize) * Y div 2,
+          ARect.Left + (ARect.Width - vSize) * X div 2 + vSize,
+          ARect.Top + (ARect.Height - vSize) * Y div 2 + vSize));
 end;
 
 function TUiPlan.ItemAt(const X, Y: Integer): TUiPlanItem;
@@ -594,12 +667,40 @@ begin
   Canvas.Brush.Style := bsSolid;
 end;
 
+function TUiPlan.RoomLabelRect(const AItem: TUiPlanItem; const ARoom: TRect; const AHeight: Integer;
+  const AScale: Double; const AOrigin: TPoint): TRect;
+var
+  I, vNextTop: Integer;
+  vZone: TUiPlanItem;
+  vZoneRect, vIntersection: TRect;
+begin
+  Result := Rect(ARoom.Left, ARoom.Top, ARoom.Right, ARoom.Top + AHeight);
+  while Result.Bottom <= ARoom.Bottom do
+  begin
+    vNextTop := Result.Top;
+    for I := 0 to FSource.Count - 1 do
+    begin
+      vZone := FSource.Items[I];
+      if not vZone.Placed or (vZone.ParentItem <> AItem) then
+        Continue;
+      vZoneRect := ItemRect(vZone, AScale, AOrigin);
+      if IntersectRect(vIntersection, Result, vZoneRect) then
+        vNextTop := Max(vNextTop, vZoneRect.Bottom);
+    end;
+    if vNextTop = Result.Top then
+      Exit;
+    OffsetRect(Result, 0, vNextTop - Result.Top);
+  end;
+  Result := Rect(0, 0, 0, 0);
+end;
+
 procedure TUiPlan.DrawItem(const AItem: TUiPlanItem; const ARect: TRect;
   const AScale: Double; const AOrigin: TPoint);
 var
   vNameRect, vDetailsRect, vGridRect: TRect;
   vGridOrigin: TPoint;
   vSelected, vGroup: Boolean;
+  vTextColor: TColor;
 begin
   vGroup := not Assigned(AItem.ParentItem);
   vSelected := (FEditable and (AItem = FSelectedItem)) or AItem.Highlighted;
@@ -618,6 +719,7 @@ begin
     Canvas.Pen.Width := ScaleValue(2);
   end;
   Canvas.Rectangle(ARect);
+  vTextColor := UiReadableText(UiColor(urText), Canvas.Brush.Color);
   if FEditable and FGridVisible then
   begin
     if vGroup then
@@ -632,7 +734,9 @@ begin
 
   vNameRect := ARect;
   vNameRect.Bottom := Min(ARect.Bottom, ARect.Top + Canvas.TextHeight('Wg') + ScaleValue(3));
-  DrawLabel(AItem.Name, vNameRect, UiColor(urText), DT_LEFT);
+  if vGroup then
+    vNameRect := RoomLabelRect(AItem, ARect, vNameRect.Height, AScale, AOrigin);
+  DrawLabel(AItem.Name, vNameRect, vTextColor, DT_LEFT);
 
   if AItem.Detail <> '' then
   begin
@@ -640,7 +744,7 @@ begin
     vDetailsRect.Top := vNameRect.Bottom;
     vDetailsRect.Bottom := Min(ARect.Bottom, vDetailsRect.Top + Canvas.TextHeight('Wg'));
     if vDetailsRect.Height >= Canvas.TextHeight('Wg') then
-      DrawLabel(AItem.Detail, vDetailsRect, UiColor(urText), DT_LEFT);
+      DrawLabel(AItem.Detail, vDetailsRect, vTextColor, DT_LEFT);
   end;
 end;
 
@@ -691,10 +795,7 @@ begin
     end;
   end;
   if FEditable and Assigned(FSelectedItem) and FSelectedItem.Placed then
-  begin
-    Canvas.Brush.Color := UiColor(urAccent);
-    Canvas.FillRect(ResizeGrip(ItemRect(FSelectedItem, vScale, vOrigin)));
-  end;
+    DrawResizeGrips(ItemRect(FSelectedItem, vScale, vOrigin));
   if not FEditable and Assigned(FSelectedItem) and FSelectedItem.Placed then
   begin
     Canvas.Pen.Color := UiColor(urAccent);
@@ -746,16 +847,17 @@ begin
   vMouse := Point(X, Y);
   vItem := FSelectedItem;
   if not Assigned(vItem) or not vItem.Placed or
-    not PtInRect(ResizeGrip(ItemRect(vItem, FDragScale, vOrigin)), vMouse) then
+    (ResizeEdgesAt(ItemRect(vItem, FDragScale, vOrigin), vMouse) = []) then
     vItem := ItemAt(X, Y);
   SelectedItem := vItem;
   FDragItem := FSelectedItem;
   if Panning or not Assigned(FDragItem) then
     Exit;
-  FResizing := PtInRect(ResizeGrip(ItemRect(FDragItem, FDragScale, vOrigin)), vMouse);
   FDragStart := vMouse;
   FDragBounds := FDragItem.Bounds;
   FPreviewBounds := FDragBounds;
+  FLastValidBounds := FDragBounds;
+  FResizeEdges := ResizeEdgesAt(ItemRect(FDragItem, FDragScale, vOrigin), vMouse);
   SetPlacementHint('');
   MouseCapture := True;
 end;
@@ -769,8 +871,35 @@ begin
   end
   else
     inherited;
-  if not Panning and Assigned(FDragItem) then
-    UpdateDrag(X, Y);
+  if not Panning then
+    if Assigned(FDragItem) then
+      UpdateDrag(X, Y)
+    else if FEditable then
+      UpdateResizeCursor(Point(X, Y));
+end;
+
+procedure TUiPlan.UpdateResizeCursor(const APoint: TPoint);
+var
+  vScale: Double;
+  vOrigin: TPoint;
+  vEdges: TUiPlanEdges;
+begin
+  vEdges := [];
+  if Assigned(FSelectedItem) and FSelectedItem.Placed then
+  begin
+    Projection(vScale, vOrigin);
+    vEdges := ResizeEdgesAt(ItemRect(FSelectedItem, vScale, vOrigin), APoint);
+  end;
+  if (vEdges = [upeLeft, upeTop]) or (vEdges = [upeRight, upeBottom]) then
+    Cursor := crSizeNWSE
+  else if (vEdges = [upeRight, upeTop]) or (vEdges = [upeLeft, upeBottom]) then
+    Cursor := crSizeNESW
+  else if vEdges * [upeLeft, upeRight] <> [] then
+    Cursor := crSizeWE
+  else if vEdges <> [] then
+    Cursor := crSizeNS
+  else
+    Cursor := crDefault;
 end;
 
 procedure TUiPlan.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
@@ -786,9 +915,12 @@ begin
   if (Button = mbLeft) and Assigned(FDragItem) then
   begin
     UpdateDrag(X, Y);
-    vChanged := (FPlacementHint = '') and (FPreviewBounds <> FDragBounds);
+    vChanged := FLastValidBounds <> FDragBounds;
     if vChanged then
-      FSource.ApplyPlacement(FDragItem, FPreviewBounds);
+      if FResizeEdges = [] then
+        FSource.ApplyPlacement(FDragItem, FLastValidBounds)
+      else
+        FSource.ApplyResize(FDragItem, FLastValidBounds);
     CancelPlacement(FPlacementHint <> '');
     if vChanged and Assigned(FOnLayoutChanged) then
       FOnLayoutChanged(Self);
@@ -799,6 +931,7 @@ end;
 procedure TUiPlan.UpdateDrag(const X, Y: Integer);
 var
   vDX, vDY: Double;
+  vProblem: string;
 
   function Snap(const AOrigin: Integer; const ADelta: Double): Integer;
   begin
@@ -811,16 +944,27 @@ begin
   FPreviewBounds := FDragBounds;
   vDX := (X - FDragStart.X) / FDragScale;
   vDY := (Y - FDragStart.Y) / FDragScale;
-  if FResizing then
+  if FResizeEdges <> [] then
   begin
-    FPreviewBounds.Right := Snap(FDragBounds.Right, vDX);
-    FPreviewBounds.Bottom := Snap(FDragBounds.Bottom, vDY);
+    if upeLeft in FResizeEdges then
+      FPreviewBounds.Left := Snap(FDragBounds.Left, vDX);
+    if upeRight in FResizeEdges then
+      FPreviewBounds.Right := Snap(FDragBounds.Right, vDX);
+    if upeTop in FResizeEdges then
+      FPreviewBounds.Top := Snap(FDragBounds.Top, vDY);
+    if upeBottom in FResizeEdges then
+      FPreviewBounds.Bottom := Snap(FDragBounds.Bottom, vDY);
+    vProblem := FSource.ValidateResize(FDragItem, FPreviewBounds);
   end
   else
+  begin
     OffsetRect(FPreviewBounds, Snap(FDragBounds.Left, vDX) - FDragBounds.Left,
       Snap(FDragBounds.Top, vDY) - FDragBounds.Top);
-
-  SetPlacementHint(FSource.ValidatePlacement(FDragItem, FPreviewBounds));
+    vProblem := FSource.ValidatePlacement(FDragItem, FPreviewBounds);
+  end;
+  if vProblem = '' then
+    FLastValidBounds := FPreviewBounds;
+  SetPlacementHint(vProblem);
   Invalidate;
 end;
 

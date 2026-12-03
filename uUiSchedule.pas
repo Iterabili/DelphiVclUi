@@ -1106,9 +1106,12 @@ var
   vTime, vLineText, vPart, vDrawText: string;
   vWrapped: TArray<string>;
   vNarrow: Boolean;
-  I: Integer;
+  I, vTintAdjustment: Integer;
 begin
   vNarrow := ARect.Width < ScaleValue(140);
+  vTintAdjustment := 0;
+  if UiContrastText(UiColor(urCard)) = clWhite then
+    vTintAdjustment := 18;
   if vNarrow then
   begin
     vInset := ScaleValue(8);
@@ -1143,12 +1146,12 @@ begin
     case AState of
       cBlockHover:
         begin
-          vFill := UiSurfaceTint(AItem.Color, 72);
+          vFill := UiSurfaceTint(AItem.Color, 72 - vTintAdjustment);
           vBorder := UiSurfaceTint(AItem.Color, 35);
         end;
       cBlockGhost:
         begin
-          vFill := UiSurfaceTint(AItem.Color, 78);
+          vFill := UiSurfaceTint(AItem.Color, 78 - vTintAdjustment);
           vBorder := AItem.Color;
           vBorderWidth := ScaleValue(2);
         end;
@@ -1167,10 +1170,15 @@ begin
           vText := UiColor(urMuted);
         end;
     else
-      vFill := UiSurfaceTint(AItem.Color, 80);
+      vFill := UiSurfaceTint(AItem.Color, 80 - vTintAdjustment);
       vBorder := UiSurfaceTint(AItem.Color, 50);
     end;
 
+  if not AItem.Faded then
+  begin
+    vText := UiReadableText(vText, vFill);
+    vMuted := UiReadableText(vMuted, vFill);
+  end;
   DrawRounded(ACanvas, ARect, ScaleValue(8), vFill, vBorder, vBorderWidth);
   if FShowColorBar then
   begin
@@ -1276,6 +1284,7 @@ var
   vGroup: TUiScheduleGroup;
   vRect: TRect;
   vText: string;
+  vRoomFill, vZoneFill: TColor;
 begin
   vRow := AHeader div 2;
   vGap := ScaleValue(2);
@@ -1290,17 +1299,19 @@ begin
       Continue;
     vLeft := ColumnLeft(vGroup.FirstColumn, AWidth, ARuler) + vGap;
     vRight := ColumnLeft(vGroup.FirstColumn + vGroup.ColumnCount, AWidth, ARuler) - vGap;
+    vRoomFill := UiSurfaceTint(vGroup.Color, 55);
+    vZoneFill := UiSurfaceTint(vGroup.Color, 78);
     DrawRounded(ACanvas, Rect(vLeft, vGap * 2, vRight, AHeader - vGap * 2), vRadius,
-      UiSurfaceTint(vGroup.Color, 78), UiSurfaceTint(vGroup.Color, 78));
+      vZoneFill, vZoneFill);
     DrawRounded(ACanvas, Rect(vLeft, vGap * 2, vRight, vRow + vRadius), vRadius,
-      UiSurfaceTint(vGroup.Color, 55), UiSurfaceTint(vGroup.Color, 55));
+      vRoomFill, vRoomFill);
     ACanvas.Brush.Style := bsSolid;
-    ACanvas.Brush.Color := UiSurfaceTint(vGroup.Color, 78);
+    ACanvas.Brush.Color := vZoneFill;
     ACanvas.FillRect(Rect(vLeft, vRow, vRight, vRow + vRadius));
     ACanvas.Brush.Style := bsClear;
     ACanvas.Font.Assign(Font);
     ACanvas.Font.Name := cUiFontSemibold;
-    ACanvas.Font.Color := ShadeColor(vGroup.Color, 55);
+    ACanvas.Font.Color := UiReadableText(ShadeColor(vGroup.Color, 55), vRoomFill);
     vRect := Rect(vLeft + ScaleValue(4), 0, vRight - ScaleValue(4), vRow);
     vText := vGroup.Caption;
     ACanvas.TextRect(vRect, vText, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix, tfEndEllipsis]);
@@ -1312,8 +1323,10 @@ begin
   begin
     vLeft := ColumnLeft(I, AWidth, ARuler);
     vRight := ColumnLeft(I + 1, AWidth, ARuler);
+    vGroup := FGroups[FColumns[I].Group];
+    vZoneFill := UiSurfaceTint(vGroup.Color, 78);
     ACanvas.Brush.Style := bsClear;
-    ACanvas.Font.Color := ShadeColor(FGroups[FColumns[I].Group].Color, 50);
+    ACanvas.Font.Color := UiReadableText(ShadeColor(vGroup.Color, 50), vZoneFill);
     vRect := Rect(vLeft + ScaleValue(2), vRow, vRight - ScaleValue(2), AHeader);
     vText := FColumns[I].Caption;
     ACanvas.TextRect(vRect, vText, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix, tfEndEllipsis]);
