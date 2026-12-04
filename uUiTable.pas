@@ -54,7 +54,10 @@ type
   private
     FCaption: string;
     FWidth: Integer;
+    FMinWidth: Integer;
+    FHidden: Boolean;
     FGetText: TUiTableTextFunc;
+    FGetGlyph: TUiTableTextFunc;
     FGetColor: TUiTableColorFunc;
     FGetImage: TUiTableImageFunc;
     FClickable: Boolean;
@@ -70,7 +73,10 @@ type
     property Alignment: TAlignment read FAlignment write FAlignment;
     property Caption: string read FCaption write FCaption;
     property Width: Integer read FWidth write FWidth;
+    property MinWidth: Integer read FMinWidth write FMinWidth;
+    property Hidden: Boolean read FHidden write FHidden;
     property GetText: TUiTableTextFunc read FGetText write FGetText;
+    property GetGlyph: TUiTableTextFunc read FGetGlyph write FGetGlyph;
     property GetColor: TUiTableColorFunc read FGetColor write FGetColor;
     property GetImage: TUiTableImageFunc read FGetImage write FGetImage;
     property Clickable: Boolean read FClickable write FClickable;
@@ -85,6 +91,7 @@ type
   TUiTableCacheRow = record
     Item: TObject;
     Texts: TArray<string>;
+    Glyphs: TArray<string>;
     Colors: TArray<TColor>;
     Images: TArray<Integer>;
     Back: TColor;
@@ -146,6 +153,7 @@ type
     procedure SetRowPadding(const AValue: Integer);
     procedure UpdateSizes;
     procedure CMFontChanged(var Message: TMessage); message CM_FONTCHANGED;
+    procedure CMHintShow(var Message: TCMHintShow); message CM_HINTSHOW;
     procedure SetScrollBarSize(const AValue: Integer);
     procedure UpdateLayout;
     procedure SetScroll(const AX, AY: Integer);
@@ -205,6 +213,7 @@ type
     procedure AutoFitColumn(const AIndex: Integer);
     function ItemAt(const X, Y: Integer): TObject;
     function ColumnAt(const X: Integer): Integer;
+    function ColumnLeft(const AColumn: Integer): Integer;
     function RevealCell(const AColumn, AIndex: Integer): TRect;
     procedure ScrollToIndex(const AIndex: Integer);
     procedure RefreshRows;
@@ -655,12 +664,15 @@ var
     vOthers := 0;
     for I := 0 to FColumns.Count - 1 do
     begin
-      FWidths[I] := FColumns[I].Width;
+      if FColumns[I].Hidden then
+        FWidths[I] := 0
+      else
+        FWidths[I] := Max(FColumns[I].Width, FColumns[I].MinWidth);
       if I < FColumns.Count - 1 then
         Inc(vOthers, FWidths[I]);
     end;
-    if FColumns.Count > 0 then
-      FWidths[FColumns.Count - 1] := Max(FColumns[FColumns.Count - 1].Width, AAvailable - vOthers);
+    if (FColumns.Count > 0) and not FColumns[FColumns.Count - 1].Hidden then
+      FWidths[FColumns.Count - 1] := Max(FWidths[FColumns.Count - 1], AAvailable - vOthers);
     FTotalWidth := vOthers;
     if FColumns.Count > 0 then
       Inc(FTotalWidth, FWidths[FColumns.Count - 1]);
@@ -781,9 +793,42 @@ begin
 end;
 
 procedure TUiTable.ChangeScale(M, D: Integer; isDpiChange: Boolean);
+var
+  vColumn: TUiTableColumn;
 begin
   inherited;
+  if Assigned(FColumns) and (D <> 0) then
+    for vColumn in FColumns do
+      vColumn.MinWidth := MulDiv(vColumn.MinWidth, M, D);
   UpdateSizes;
+end;
+
+procedure TUiTable.CMHintShow(var Message: TCMHintShow);
+var
+  vColumn, vRow: Integer;
+  vItem: TObject;
+  vText: string;
+  vRect: TRect;
+begin
+  inherited;
+  vColumn := ColumnAt(Message.HintInfo.CursorPos.X);
+  vRow := IndexAtY(Message.HintInfo.CursorPos.Y);
+  if (vRow < 0) or (vColumn < 0) or not FColumns[vColumn].Badge or not Assigned(FColumns[vColumn].GetText) then
+    Exit;
+  vItem := FSource.Item(vRow);
+  vText := FColumns[vColumn].GetText(vItem);
+  if vText = '' then
+    Exit;
+  Canvas.Font.Assign(Font);
+  Canvas.Font.Name := cUiFontSemibold;
+  if Canvas.TextWidth(vText) + ScaleValue(34) <= FWidths[vColumn] then
+    Exit;
+  vRect := RowRect(vRow);
+  vRect.Left := ColumnLeft(vColumn);
+  vRect.Right := vRect.Left + FWidths[vColumn];
+  Message.HintInfo.CursorRect := vRect;
+  Message.HintInfo.HintStr := vText;
+  Message.Result := 0;
 end;
 
 function TUiTable.DataRect: TRect;
@@ -839,6 +884,8 @@ begin
   vEdge := -FScrollX;
   for I := 0 to High(FWidths) do
   begin
+    if FWidths[I] = 0 then
+      Continue;
     Inc(vEdge, FWidths[I]);
     if Abs(X - vEdge) <= ScaleValue(4) then
       Exit(I);
@@ -883,7 +930,7 @@ begin
   else
     Inc(vWidth, ScaleValue(10));
   Inc(vWidth, ScaleValue(6) + ScaleValue(2));
-  vColumn.Width := Max(ScaleValue(40), Max(vWidth, vHeaderWidth));
+  vColumn.Width := Max(vColumn.MinWidth, Max(ScaleValue(40), Max(vWidth, vHeaderWidth)));
   UpdateLayout;
   Invalidate;
   SaveWidths;
@@ -958,6 +1005,7 @@ var
 begin
   ARow.Item := FSource.Item(AIndex);
   SetLength(ARow.Texts, FColumns.Count);
+  SetLength(ARow.Glyphs, FColumns.Count);
   SetLength(ARow.Colors, FColumns.Count);
   SetLength(ARow.Images, FColumns.Count);
   for I := 0 to FColumns.Count - 1 do
@@ -967,6 +1015,10 @@ begin
       ARow.Texts[I] := vColumn.GetText(ARow.Item)
     else
       ARow.Texts[I] := '';
+    if Assigned(vColumn.GetGlyph) then
+      ARow.Glyphs[I] := vColumn.GetGlyph(ARow.Item)
+    else
+      ARow.Glyphs[I] := '';
     if Assigned(vColumn.GetColor) then
       ARow.Colors[I] := vColumn.GetColor(ARow.Item)
     else
@@ -1135,6 +1187,15 @@ begin
   Result.Left := Max(Result.Left, 0);
 end;
 
+function TUiTable.ColumnLeft(const AColumn: Integer): Integer;
+var
+  I: Integer;
+begin
+  Result := -FScrollX;
+  for I := 0 to Min(AColumn, Length(FWidths)) - 1 do
+    Inc(Result, FWidths[I]);
+end;
+
 procedure TUiTable.RefreshRows;
 begin
   FCacheValid := False;
@@ -1173,7 +1234,7 @@ begin
     vWidths[I] := FColumns[I].Width;
   if LoadColumnWidths(AName, vWidths) then
     for I := 0 to FColumns.Count - 1 do
-      FColumns[I].Width := Max(ScaleValue(40), vWidths[I]);
+      FColumns[I].Width := Max(Max(ScaleValue(40), FColumns[I].MinWidth), vWidths[I]);
   FWidthsName := AName;
   UpdateLayout;
   Invalidate;
@@ -1268,6 +1329,8 @@ begin
       vLeft := -FScrollX;
       for J := 0 to FColumns.Count - 1 do
       begin
+        if FWidths[J] = 0 then
+          Continue;
         vCell := Rect(vLeft, vRow.Top, vLeft + FWidths[J], vRow.Bottom);
         Inc(vLeft, FWidths[J]);
         if (vCell.Right <= 0) or (vCell.Left >= FDataWidth) then
@@ -1298,6 +1361,20 @@ begin
         else if (FCache[I].Images[J] >= 0) and Assigned(FImages) then
           FImages.Draw(Canvas, (vTextRect.Left + vTextRect.Right - FImages.Width) div 2,
             (vCell.Top + vCell.Bottom - FImages.Height) div 2, FCache[I].Images[J])
+        else if FCache[I].Glyphs[J] <> '' then
+        begin
+          vText := FCache[I].Glyphs[J];
+          vGlyphRect := vTextRect;
+          vGlyphRect.Right := Min(vTextRect.Right, vTextRect.Left + ScaleValue(22));
+          Canvas.Font.Name := UiIconFontName;
+          Canvas.TextRect(vGlyphRect, vText, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix]);
+          vTextRect.Left := vGlyphRect.Right + ScaleValue(4);
+          Canvas.Font.Assign(Font);
+          Canvas.Font.Color := vRowText;
+          vText := FCache[I].Texts[J];
+          if vTextRect.Width > 0 then
+            Canvas.TextRect(vTextRect, vText, TUiTableColumn.TextFormat(ColumnAlignment(J)));
+        end
         else
         begin
           vText := FCache[I].Texts[J];
@@ -1349,6 +1426,8 @@ var
   vText: string;
   vFill, vTextColor: TColor;
 begin
+  if (ARect.Width <= 0) or (ARect.Height <= 0) then
+    Exit;
   vPadX := ScaleValue(10);
   vPadY := ScaleValue(3);
   vTextWidth := Canvas.TextWidth(AText);
@@ -1360,7 +1439,7 @@ begin
     taCenter:
       vLeft := ARect.Left + (ARect.Width - vWidth) div 2;
   else
-    vLeft := ARect.Left - ScaleValue(6);
+    vLeft := ARect.Left;
   end;
   vTop := ARect.Top + (ARect.Height - vHeight) div 2;
   vPill := Rect(vLeft, vTop, vLeft + vWidth, vTop + vHeight);
@@ -1397,6 +1476,8 @@ begin
     vLeft := -FScrollX;
     for I := 0 to FColumns.Count - 1 do
     begin
+      if FWidths[I] = 0 then
+        Continue;
       vCell := Rect(vLeft, 0, vLeft + FWidths[I], FHeaderHeight);
       Inc(vLeft, FWidths[I]);
       if (vCell.Right <= 0) or (vCell.Left >= FDataWidth) then
@@ -1579,7 +1660,8 @@ begin
       end;
     utdColumn:
       begin
-        FColumns[FDragColumn].Width := Max(ScaleValue(40), FDragStartValue + X - FDragOrigin);
+        FColumns[FDragColumn].Width := Max(Max(ScaleValue(40), FColumns[FDragColumn].MinWidth),
+          FDragStartValue + X - FDragOrigin);
         UpdateLayout;
         Invalidate;
         Exit;

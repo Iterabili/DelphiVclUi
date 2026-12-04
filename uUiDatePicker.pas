@@ -56,17 +56,41 @@ function AddUiDatePicker(const AParent: TWinControl; const ALeft, ATop, AWidth, 
 implementation
 
 uses
-  Forms, ComCtrls, Math, System.Types, System.UITypes, Winapi.CommCtrl, Winapi.GDIPAPI, Winapi.GDIPOBJ, uUiTheme, uUiPaint, uUiCard, uUiPopup;
+  Forms, DateUtils, Math, System.Types, System.UITypes, Winapi.GDIPAPI, Winapi.GDIPOBJ, uUiTheme, uUiPaint, uUiCard, uUiPopup;
 
 const
   cUiDateFormat = 'dd.mm.yyyy';
 
 type
-  TUiMonthCalendar = class(TMonthCalendar)
+  TUiMonthCalendar = class(TCustomControl)
   private
+    FMonth: TDateTime;
+    FSelectedDate: TDateTime;
+    FFocusedDate: TDateTime;
+    FHoveredDate: TDateTime;
     FOnPicked: TNotifyEvent;
-    procedure CNNotify(var Message: TWMNotify); message CN_NOTIFY;
+    function FirstGridDate: TDateTime;
+    function CellRect(const AIndex: Integer): TRect;
+    function PreviousRect: TRect;
+    function NextRect: TRect;
+    function TodayRect: TRect;
+    function DateAt(const APoint: TPoint): TDateTime;
+    procedure SetFocusedDate(const AValue: TDateTime);
+    procedure MoveMonth(const AOffset: Integer);
+    procedure PickDate(const AValue: TDateTime);
+    procedure DrawText(const ARect: TRect; const AText: string; const AColor: TColor);
+    procedure WMGetDlgCode(var Message: TWMGetDlgCode); message WM_GETDLGCODE;
+    procedure CMMouseLeave(var Message: TMessage); message CM_MOUSELEAVE;
+    procedure CMPaletteChanged(var Message: TMessage); message CM_UI_PALETTE_CHANGED;
+  protected
+    procedure Paint; override;
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
+    procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
+    constructor Create(AOwner: TComponent); override;
+    procedure OpenAt(const ADate: TDateTime);
+    property Date: TDateTime read FSelectedDate;
     property OnPicked: TNotifyEvent read FOnPicked write FOnPicked;
   end;
 
@@ -77,6 +101,7 @@ type
     procedure CalendarPicked(Sender: TObject);
   protected
     procedure Closed; override;
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
   public
     constructor CreatePopup(const APicker: TUiDatePicker);
   end;
@@ -88,29 +113,257 @@ begin
   Result.SetBounds(ALeft, ATop, AWidth, AHeight);
 end;
 
-procedure TUiMonthCalendar.CNNotify(var Message: TWMNotify);
+constructor TUiMonthCalendar.Create(AOwner: TComponent);
 begin
   inherited;
-  if (Integer(Message.NMHdr.code) = MCN_SELECT) and Assigned(FOnPicked) then
+  ControlStyle := ControlStyle + [csOpaque];
+  DoubleBuffered := True;
+  TabStop := True;
+  Cursor := crHandPoint;
+end;
+
+procedure TUiMonthCalendar.OpenAt(const ADate: TDateTime);
+begin
+  FSelectedDate := DateOf(ADate);
+  FFocusedDate := FSelectedDate;
+  if FFocusedDate <= 0 then
+    FFocusedDate := SysUtils.Date;
+  FMonth := StartOfTheMonth(FFocusedDate);
+  Invalidate;
+end;
+
+function TUiMonthCalendar.FirstGridDate: TDateTime;
+begin
+  Result := FMonth - (DayOfTheWeek(FMonth) - 1);
+end;
+
+function TUiMonthCalendar.CellRect(const AIndex: Integer): TRect;
+var
+  vCol, vRow, vMargin, vWidth, vTop, vHeight: Integer;
+begin
+  vCol := AIndex mod 7;
+  vRow := AIndex div 7;
+  vMargin := ScaleValue(8);
+  vWidth := ClientWidth - 2 * vMargin;
+  vTop := ScaleValue(64);
+  vHeight := ScaleValue(34);
+  Result := Rect(vMargin + vCol * vWidth div 7, vTop + vRow * vHeight,
+    vMargin + (vCol + 1) * vWidth div 7, vTop + (vRow + 1) * vHeight);
+end;
+
+function TUiMonthCalendar.PreviousRect: TRect;
+begin
+  Result := Rect(ScaleValue(8), ScaleValue(4), ScaleValue(44), ScaleValue(40));
+end;
+
+function TUiMonthCalendar.NextRect: TRect;
+begin
+  Result := PreviousRect;
+  OffsetRect(Result, ClientWidth - Result.Right - Result.Left, 0);
+end;
+
+function TUiMonthCalendar.TodayRect: TRect;
+begin
+  Result := Rect(ScaleValue(8), CellRect(41).Bottom + ScaleValue(4), ClientWidth - ScaleValue(8),
+    ClientHeight - ScaleValue(4));
+end;
+
+function TUiMonthCalendar.DateAt(const APoint: TPoint): TDateTime;
+var
+  I: Integer;
+begin
+  for I := 0 to 41 do
+    if PtInRect(CellRect(I), APoint) then
+      Exit(FirstGridDate + I);
+  Result := 0;
+end;
+
+procedure TUiMonthCalendar.SetFocusedDate(const AValue: TDateTime);
+begin
+  if (AValue <= 0) or (AValue > EncodeDate(9999, 12, 31)) then
+    Exit;
+  FFocusedDate := AValue;
+  FMonth := StartOfTheMonth(FFocusedDate);
+  FHoveredDate := 0;
+  Invalidate;
+end;
+
+procedure TUiMonthCalendar.MoveMonth(const AOffset: Integer);
+begin
+  if ((AOffset < 0) and (FMonth <= EncodeDate(1899, 12, 1))) or
+    ((AOffset > 0) and (FMonth >= EncodeDate(9999, 12, 1))) then
+    Exit;
+  SetFocusedDate(IncMonth(FFocusedDate, AOffset));
+end;
+
+procedure TUiMonthCalendar.PickDate(const AValue: TDateTime);
+begin
+  if (AValue <= 0) or (AValue > EncodeDate(9999, 12, 31)) then
+    Exit;
+  FSelectedDate := AValue;
+  if Assigned(FOnPicked) then
     FOnPicked(Self);
 end;
 
-constructor TUiCalendarPopup.CreatePopup(const APicker: TUiDatePicker);
+procedure TUiMonthCalendar.WMGetDlgCode(var Message: TWMGetDlgCode);
+begin
+  inherited;
+  Message.Result := Message.Result or DLGC_WANTARROWS or DLGC_WANTALLKEYS;
+end;
+
+procedure TUiMonthCalendar.CMMouseLeave(var Message: TMessage);
+begin
+  inherited;
+  FHoveredDate := 0;
+  Invalidate;
+end;
+
+procedure TUiMonthCalendar.CMPaletteChanged(var Message: TMessage);
+begin
+  Invalidate;
+end;
+
+procedure TUiMonthCalendar.MouseMove(Shift: TShiftState; X, Y: Integer);
 var
-  vRect: TRect;
+  vDate: TDateTime;
+begin
+  inherited;
+  vDate := DateAt(Point(X, Y));
+  if FHoveredDate <> vDate then
+  begin
+    FHoveredDate := vDate;
+    Invalidate;
+  end;
+end;
+
+procedure TUiMonthCalendar.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  vPoint: TPoint;
+begin
+  inherited;
+  if Button <> mbLeft then
+    Exit;
+  vPoint := Point(X, Y);
+  if PtInRect(PreviousRect, vPoint) then
+    MoveMonth(-1)
+  else if PtInRect(NextRect, vPoint) then
+    MoveMonth(1)
+  else if PtInRect(TodayRect, vPoint) then
+    PickDate(SysUtils.Date)
+  else
+    PickDate(DateAt(vPoint));
+end;
+
+procedure TUiMonthCalendar.KeyDown(var Key: Word; Shift: TShiftState);
+begin
+  case Key of
+    VK_LEFT: SetFocusedDate(FFocusedDate - 1);
+    VK_RIGHT: SetFocusedDate(FFocusedDate + 1);
+    VK_UP: SetFocusedDate(FFocusedDate - 7);
+    VK_DOWN: SetFocusedDate(FFocusedDate + 7);
+    VK_PRIOR: MoveMonth(-1);
+    VK_NEXT: MoveMonth(1);
+    VK_HOME: SetFocusedDate(FMonth);
+    VK_END: SetFocusedDate(DateOf(EndOfTheMonth(FMonth)));
+    VK_RETURN, VK_SPACE: PickDate(FFocusedDate);
+  else
+    inherited;
+    Exit;
+  end;
+  Key := 0;
+end;
+
+procedure TUiMonthCalendar.DrawText(const ARect: TRect; const AText: string; const AColor: TColor);
+var
+  vText: string;
+begin
+  Canvas.Font.Color := AColor;
+  Canvas.Brush.Style := bsClear;
+  vText := AText;
+  Canvas.TextRect(ARect, vText, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix]);
+end;
+
+procedure TUiMonthCalendar.Paint;
+var
+  I: Integer;
+  vRect, vMarker: TRect;
+  vDate, vFirst, vToday, vLastDate: TDateTime;
+  vText, vSurface, vFill, vBorder: TColor;
+begin
+  vSurface := UiColor(urCard);
+  Canvas.Brush.Style := bsSolid;
+  Canvas.Brush.Color := vSurface;
+  Canvas.FillRect(ClientRect);
+  Canvas.Font.Assign(Font);
+  Canvas.Font.Name := cUiFontSemibold;
+  DrawText(PreviousRect, #$2039, UiColor(urText));
+  DrawText(NextRect, #$203A, UiColor(urText));
+  DrawText(Rect(ScaleValue(44), 0, ClientWidth - ScaleValue(44), ScaleValue(44)),
+    FormatDateTime('mmmm yyyy', FMonth), UiColor(urText));
+  Canvas.Font.Assign(Font);
+  for I := 0 to 6 do
+  begin
+    vRect := CellRect(I);
+    vRect.Bottom := vRect.Top;
+    vRect.Top := ScaleValue(42);
+    DrawText(vRect, FormatSettings.ShortDayNames[(I + 1) mod 7 + 1], UiColor(urMuted));
+  end;
+
+  vFirst := FirstGridDate;
+  vToday := SysUtils.Date;
+  vLastDate := EncodeDate(9999, 12, 31);
+  for I := 0 to 41 do
+  begin
+    vDate := vFirst + I;
+    if (vDate <= 0) or (vDate > vLastDate) then
+      Continue;
+    vRect := CellRect(I);
+    InflateRect(vRect, -ScaleValue(2), -ScaleValue(2));
+    vText := UiColor(urText);
+    vFill := vSurface;
+    if MonthOf(vDate) <> MonthOf(FMonth) then
+      vText := UiColor(urMuted);
+    if vDate = FHoveredDate then
+      vFill := UiColor(urHover);
+    if vDate = FSelectedDate then
+    begin
+      vFill := UiColor(urAccent);
+      vText := UiContrastText(vFill);
+    end;
+    vBorder := vFill;
+    if vDate = FFocusedDate then
+      vBorder := UiColor(urAccent)
+    else if vDate = vToday then
+      vBorder := UiColor(urInfo);
+    if (vFill <> vSurface) or (vBorder <> vFill) then
+      DrawRounded(Canvas, vRect, ScaleValue(6), vFill, vBorder);
+    DrawText(vRect, IntToStr(DayOf(vDate)), vText);
+    if vDate = vToday then
+    begin
+      vMarker := Rect((vRect.Left + vRect.Right) div 2 - ScaleValue(4), vRect.Bottom - ScaleValue(4),
+        (vRect.Left + vRect.Right) div 2 + ScaleValue(4), vRect.Bottom - ScaleValue(2));
+      Canvas.Brush.Style := bsSolid;
+      Canvas.Brush.Color := vText;
+      Canvas.FillRect(vMarker);
+    end;
+  end;
+  vRect := TodayRect;
+  DrawRounded(Canvas, vRect, ScaleValue(5), UiColor(urCard), UiColor(urBorder));
+  DrawText(vRect, 'Сегодня', UiColor(urText));
+end;
+
+constructor TUiCalendarPopup.CreatePopup(const APicker: TUiDatePicker);
 begin
   inherited CreateFor(APicker);
   FPicker := APicker;
+  FPicker.FreeNotification(Self);
 
   FCalendar := TUiMonthCalendar.Create(Self);
   FCalendar.Parent := Self;
-  if APicker.Date > 0 then
-    FCalendar.Date := APicker.Date
-  else
-    FCalendar.Date := Trunc(Now);
+  FCalendar.Font.Assign(APicker.Font);
+  FCalendar.OpenAt(APicker.Date);
   FCalendar.OnPicked := CalendarPicked;
-  MonthCal_GetMinReqRect(FCalendar.Handle, vRect);
-  FCalendar.SetBounds(1, 1, vRect.Right - vRect.Left, vRect.Bottom - vRect.Top);
+  FCalendar.SetBounds(1, 1, ScaleValue(290), FCalendar.CellRect(41).Bottom + ScaleValue(42));
   ClientWidth := FCalendar.Width + 2;
   ClientHeight := FCalendar.Height + 2;
   ActiveControl := FCalendar;
@@ -119,16 +372,32 @@ end;
 
 procedure TUiCalendarPopup.CalendarPicked(Sender: TObject);
 begin
-  FPicker.Date := Trunc(FCalendar.Date);
+  if not Assigned(FPicker) then
+    Exit;
+  FPicker.Date := FCalendar.Date;
+  PostMessage(Handle, WM_CLOSE, 0, 0);
   if Assigned(FPicker.FOnChange) then
     FPicker.FOnChange(FPicker);
-  PostMessage(Handle, WM_CLOSE, 0, 0);
 end;
 
 procedure TUiCalendarPopup.Closed;
 begin
-  FPicker.FPopupOpen := False;
-  FPicker.FPopupClosedAt := GetTickCount;
+  if Assigned(FPicker) then
+  begin
+    FPicker.FPopupOpen := False;
+    FPicker.FPopupClosedAt := GetTickCount;
+  end;
+end;
+
+procedure TUiCalendarPopup.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited;
+  if (Operation = opRemove) and (AComponent = FPicker) then
+  begin
+    FPicker := nil;
+    if HandleAllocated then
+      PostMessage(Handle, WM_CLOSE, 0, 0);
+  end;
 end;
 
 constructor TUiDatePicker.Create(AOwner: TComponent);
@@ -207,7 +476,12 @@ begin
   if FPopupOpen or (GetTickCount - FPopupClosedAt < cPopupReopenGuardMs) then
     Exit;
   FPopupOpen := True;
-  TUiCalendarPopup.CreatePopup(Self).Show;
+  try
+    TUiCalendarPopup.CreatePopup(Self).Show;
+  except
+    FPopupOpen := False;
+    raise;
+  end;
   Invalidate;
 end;
 

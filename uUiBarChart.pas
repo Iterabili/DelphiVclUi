@@ -32,6 +32,7 @@ type
     FArea: TRect;
     FPlot: TRect;
     FSlot: Double;
+    FBarRects: TArray<TRect>;
     procedure SetOrientation(const AValue: TUiBarChartOrientation);
     procedure SetValueFormat(const AValue: string);
     procedure SetEmptyText(const AValue: string);
@@ -71,9 +72,13 @@ type
     procedure SetLabels(const ALabels: TArray<string>);
     procedure AddSeries(const AName: string; const AValues: TArray<Double>; const AColor: TColor = clDefault);
     procedure ResetZoom;
+    procedure RestoreViewport(const AStart, ACount: Integer);
+    function HitTest(const X, Y: Integer; out AIndex, ASeries: Integer): Boolean;
     property Labels: TArray<string> read FLabels;
     property Series[const AIndex: Integer]: TUiBarChartSeries read GetSeries;
     property SeriesCount: Integer read GetSeriesCount;
+    property ViewStart: Integer read FViewStart;
+    property ViewCount: Integer read FViewCount;
   published
     property Align;
     property AlignWithMargins;
@@ -140,6 +145,7 @@ end;
 procedure TUiBarChart.Clear;
 begin
   FLabels := nil;
+  FBarRects := nil;
   FSeries.Clear;
   FIntegral := True;
   FHoverIndex := -1;
@@ -173,6 +179,16 @@ procedure TUiBarChart.ResetZoom;
 begin
   FViewStart := 0;
   FViewCount := Length(FLabels);
+  Invalidate;
+end;
+
+procedure TUiBarChart.RestoreViewport(const AStart, ACount: Integer);
+begin
+  if ACount <= 0 then
+    Exit;
+  FViewStart := AStart;
+  FViewCount := ACount;
+  ClampView;
   Invalidate;
 end;
 
@@ -312,6 +328,26 @@ begin
     if Result >= Length(FLabels) then
       Result := -1;
   end;
+end;
+
+function TUiBarChart.HitTest(const X, Y: Integer; out AIndex, ASeries: Integer): Boolean;
+var
+  I, vOffset: Integer;
+begin
+  AIndex := -1;
+  ASeries := -1;
+  if not FDragging or (FDragStartView = FViewStart) then
+    AIndex := IndexAt(X, Y);
+  Result := AIndex >= 0;
+  if not Result or (FOrientation <> ubcVertical) then
+    Exit;
+  vOffset := (AIndex - FViewStart) * FSeries.Count;
+  for I := 0 to FSeries.Count - 1 do
+    if (vOffset + I < Length(FBarRects)) and PtInRect(FBarRects[vOffset + I], Point(X, Y)) then
+    begin
+      ASeries := I;
+      Break;
+    end;
 end;
 
 function TUiBarChart.HintText(const AIndex: Integer): string;
@@ -466,6 +502,7 @@ var
 begin
   vFirst := FViewStart;
   vLast := FViewStart + FViewCount - 1;
+  SetLength(FBarRects, FViewCount * FSeries.Count);
   vMinimum := 0;
   for S := 0 to FSeries.Count - 1 do
     for I := vFirst to vLast do
@@ -535,6 +572,7 @@ begin
       vBar.Right := Max(vBar.Left + 1, Round(vLeft + S * (vBarW + vGap) + vBarW));
       vBar.Top := Min(vZero - vBarH, vZero);
       vBar.Bottom := Max(vZero - vBarH, vZero);
+      FBarRects[(I - vFirst) * FSeries.Count + S] := vBar;
       PaintBar(ACanvas, vBar, GetSeries(S).Color);
     end;
   end;

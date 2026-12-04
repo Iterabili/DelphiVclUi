@@ -10,6 +10,8 @@ type
   private
     FChecked: Boolean;
     FMouseFocus: Boolean;
+    FGlyph: string;
+    FGlyphColor: TColor;
     procedure CMEnabledChanged(var Message: TMessage); message CM_ENABLEDCHANGED;
     procedure CMTextChanged(var Message: TMessage); message CM_TEXTCHANGED;
     procedure SetChecked(const AValue: Boolean);
@@ -22,6 +24,7 @@ type
   public
     constructor Create(AOwner: TComponent); override;
     procedure Click; override;
+    property Glyph: string read FGlyph;
   published
     property Align;
     property Anchors;
@@ -61,6 +64,7 @@ type
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    procedure SetItemGlyph(const AIndex: Integer; const AGlyph: string; const AColor: TColor);
     property Checked[const AIndex: Integer]: Boolean read GetChecked write SetChecked;
   published
     property Align;
@@ -150,6 +154,16 @@ begin
     FOnChange(Self);
 end;
 
+procedure TUiCheckGroup.SetItemGlyph(const AIndex: Integer; const AGlyph: string; const AColor: TColor);
+begin
+  if (AIndex < 0) or (AIndex >= Length(FChecks)) then
+    Exit;
+  FChecks[AIndex].FGlyph := AGlyph;
+  FChecks[AIndex].FGlyphColor := AColor;
+  FChecks[AIndex].Invalidate;
+  ArrangeChecks;
+end;
+
 procedure TUiCheckGroup.ArrangeChecks;
 var
   vCheck: TUiCheck;
@@ -168,6 +182,8 @@ begin
     for vCheck in FChecks do
     begin
       vWidth := Min(vAvailable, Canvas.TextWidth(vCheck.Caption) + MulDiv(36, CurrentPPI, 96));
+      if vCheck.Glyph <> '' then
+        vWidth := Min(vAvailable, vWidth + MulDiv(24, CurrentPPI, 96));
       if (vLeft > vGap) and (vLeft + vWidth > ClientWidth - vGap) then
       begin
         vLeft := vGap;
@@ -280,10 +296,10 @@ end;
 
 procedure TUiCheck.Paint;
 var
-  vBox, vTextRect: TRect;
+  vBox, vTextRect, vGlyphRect: TRect;
   vSize: Integer;
   vFill, vBorder: TColor;
-  vCaption: string;
+  vCaption, vGlyph: string;
 begin
   Canvas.Brush.Style := bsSolid;
   Canvas.Brush.Color := SurfaceOf(Self);
@@ -320,6 +336,22 @@ begin
     Canvas.Font.Color := UiColor(urDisabledText);
   Canvas.Brush.Style := bsClear;
   vTextRect := Rect(vSize + ScaleValue(8), 0, Width, Height);
+  if FGlyph <> '' then
+  begin
+    vGlyph := FGlyph;
+    vGlyphRect := vTextRect;
+    vGlyphRect.Right := Min(vGlyphRect.Right, vGlyphRect.Left + ScaleValue(20));
+    Canvas.Font.Name := UiIconFontName;
+    if Enabled and (UiContrast(FGlyphColor, SurfaceOf(Self)) >= 3) then
+      Canvas.Font.Color := FGlyphColor;
+    Canvas.TextRect(vGlyphRect, vGlyph, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix]);
+    Canvas.Font.Assign(Font);
+    if Enabled then
+      Canvas.Font.Color := UiColor(urText)
+    else
+      Canvas.Font.Color := UiColor(urDisabledText);
+    vTextRect.Left := vGlyphRect.Right + ScaleValue(4);
+  end;
   vCaption := Caption;
   Canvas.TextRect(vTextRect, vCaption, [tfLeft, tfVerticalCenter, tfSingleLine, tfNoPrefix, tfEndEllipsis]);
 end;
