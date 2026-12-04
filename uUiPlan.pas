@@ -17,6 +17,7 @@ type
     Color: TColor;
     FillColor: TColor;
     Detail: string;
+    ShortDetail: string;
     Hint: string;
     Highlighted: Boolean;
     constructor Create;
@@ -701,6 +702,7 @@ var
   vGridOrigin: TPoint;
   vSelected, vGroup: Boolean;
   vTextColor: TColor;
+  vDetail: string;
 begin
   vGroup := not Assigned(AItem.ParentItem);
   vSelected := (FEditable and (AItem = FSelectedItem)) or AItem.Highlighted;
@@ -744,7 +746,13 @@ begin
     vDetailsRect.Top := vNameRect.Bottom;
     vDetailsRect.Bottom := Min(ARect.Bottom, vDetailsRect.Top + Canvas.TextHeight('Wg'));
     if vDetailsRect.Height >= Canvas.TextHeight('Wg') then
-      DrawLabel(AItem.Detail, vDetailsRect, vTextColor, DT_LEFT);
+    begin
+      vDetail := AItem.Detail;
+      if (AItem.ShortDetail <> '') and
+        (Canvas.TextWidth(vDetail) > vDetailsRect.Width - 2 * ScaleValue(4)) then
+        vDetail := AItem.ShortDetail;
+      DrawLabel(vDetail, vDetailsRect, vTextColor, DT_LEFT);
+    end;
   end;
 end;
 
