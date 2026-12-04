@@ -41,12 +41,164 @@ type
     property OnExit;
   end;
 
+  TUiCheckGroup = class(TCustomControl)
+  private
+    FItems: TStringList;
+    FChecks: array of TUiCheck;
+    FOnChange: TNotifyEvent;
+    FArranging: Boolean;
+    function GetItems: TStrings;
+    procedure SetItems(const AValue: TStrings);
+    function GetChecked(const AIndex: Integer): Boolean;
+    procedure SetChecked(const AIndex: Integer; const AValue: Boolean);
+    procedure ItemsChanged(Sender: TObject);
+    procedure CheckChanged(Sender: TObject);
+    procedure ArrangeChecks;
+    procedure CMFontChanged(var Message: TMessage); message CM_FONTCHANGED;
+  protected
+    procedure Loaded; override;
+    procedure Resize; override;
+  public
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+    property Checked[const AIndex: Integer]: Boolean read GetChecked write SetChecked;
+  published
+    property Align;
+    property Anchors;
+    property Enabled;
+    property Font;
+    property ParentFont;
+    property TabOrder;
+    property Visible;
+    property Items: TStrings read GetItems write SetItems;
+    property OnChange: TNotifyEvent read FOnChange write FOnChange;
+  end;
+
 function AddUiCheck(const AParent: TWinControl; const ACaption: string; const ALeft, ATop, AWidth, AHeight: Integer): TUiCheck;
 
 implementation
 
 uses
   Math, System.Types, System.UITypes, uUiTheme, uUiPaint, uUiCard;
+
+constructor TUiCheckGroup.Create(AOwner: TComponent);
+begin
+  inherited;
+  FItems := TStringList.Create;
+  FItems.OnChange := ItemsChanged;
+  ParentColor := True;
+  Width := 400;
+  Height := 32;
+end;
+
+destructor TUiCheckGroup.Destroy;
+begin
+  FreeAndNil(FItems);
+  inherited;
+end;
+
+function TUiCheckGroup.GetItems: TStrings;
+begin
+  Result := FItems;
+end;
+
+procedure TUiCheckGroup.SetItems(const AValue: TStrings);
+begin
+  FItems.Assign(AValue);
+end;
+
+function TUiCheckGroup.GetChecked(const AIndex: Integer): Boolean;
+begin
+  Result := (AIndex >= 0) and (AIndex < Length(FChecks)) and FChecks[AIndex].Checked;
+end;
+
+procedure TUiCheckGroup.SetChecked(const AIndex: Integer; const AValue: Boolean);
+begin
+  if (AIndex < 0) or (AIndex >= Length(FChecks)) or (FChecks[AIndex].Checked = AValue) then
+    Exit;
+  FChecks[AIndex].Checked := AValue;
+  CheckChanged(FChecks[AIndex]);
+end;
+
+procedure TUiCheckGroup.ItemsChanged(Sender: TObject);
+var
+  I: Integer;
+begin
+  for I := High(FChecks) downto FItems.Count do
+    FChecks[I].Free;
+  SetLength(FChecks, FItems.Count);
+  for I := 0 to High(FChecks) do
+  begin
+    if not Assigned(FChecks[I]) then
+    begin
+      FChecks[I] := TUiCheck.Create(Self);
+      FChecks[I].Parent := Self;
+      FChecks[I].Checked := True;
+      FChecks[I].OnClick := CheckChanged;
+    end;
+    FChecks[I].Caption := FItems[I];
+    FChecks[I].TabOrder := I;
+  end;
+  ArrangeChecks;
+  if not (csLoading in ComponentState) then
+    CheckChanged(Self);
+end;
+
+procedure TUiCheckGroup.CheckChanged(Sender: TObject);
+begin
+  if Assigned(FOnChange) then
+    FOnChange(Self);
+end;
+
+procedure TUiCheckGroup.ArrangeChecks;
+var
+  vCheck: TUiCheck;
+  vLeft, vTop, vHeight, vWidth, vGap, vAvailable: Integer;
+begin
+  if FArranging or not Assigned(FItems) or not Assigned(Parent) or (csLoading in ComponentState) then
+    Exit;
+  FArranging := True;
+  try
+    Canvas.Font.Assign(Font);
+    vGap := MulDiv(8, CurrentPPI, 96);
+    vHeight := Max(MulDiv(24, CurrentPPI, 96), Canvas.TextHeight('Wg') + vGap);
+    vAvailable := Max(1, ClientWidth - 2 * vGap);
+    vLeft := vGap;
+    vTop := vGap div 2;
+    for vCheck in FChecks do
+    begin
+      vWidth := Min(vAvailable, Canvas.TextWidth(vCheck.Caption) + MulDiv(36, CurrentPPI, 96));
+      if (vLeft > vGap) and (vLeft + vWidth > ClientWidth - vGap) then
+      begin
+        vLeft := vGap;
+        Inc(vTop, vHeight);
+      end;
+      vCheck.SetBounds(vLeft, vTop, vWidth, vHeight);
+      Inc(vLeft, vWidth + vGap);
+    end;
+    Height := vTop + vHeight + vGap div 2;
+  finally
+    FArranging := False;
+  end;
+end;
+
+procedure TUiCheckGroup.CMFontChanged(var Message: TMessage);
+begin
+  inherited;
+  ArrangeChecks;
+end;
+
+procedure TUiCheckGroup.Loaded;
+begin
+  inherited;
+  ArrangeChecks;
+end;
+
+procedure TUiCheckGroup.Resize;
+begin
+  inherited;
+  ArrangeChecks;
+end;
 
 function AddUiCheck(const AParent: TWinControl; const ACaption: string; const ALeft, ATop, AWidth, AHeight: Integer): TUiCheck;
 begin
@@ -171,5 +323,11 @@ begin
   vCaption := Caption;
   Canvas.TextRect(vTextRect, vCaption, [tfLeft, tfVerticalCenter, tfSingleLine, tfNoPrefix, tfEndEllipsis]);
 end;
+
+initialization
+  RegisterClass(TUiCheckGroup);
+
+finalization
+  UnRegisterClass(TUiCheckGroup);
 
 end.

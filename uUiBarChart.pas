@@ -458,19 +458,29 @@ end;
 
 procedure TUiBarChart.PaintVertical(const ACanvas: TCanvas);
 var
-  vFirst, vLast, vTicks, vAxisW, vTextH, vBottom, I, S, vY, vX, vLabelStep, vLabelW, vBarH: Integer;
-  vStep, vTop, vGroup, vBarW, vGap, vLeft: Double;
+  vFirst, vLast, vTicks, vLowTick, vAxisW, vTextH, vBottom, I, S, vY, vX, vLabelStep, vLabelW,
+    vBarH, vZero: Integer;
+  vStep, vTop, vMaximum, vMinimum, vRange, vValue, vGroup, vBarW, vGap, vLeft: Double;
   vText: string;
   vTrack, vThumb, vBar: TRect;
 begin
   vFirst := FViewStart;
   vLast := FViewStart + FViewCount - 1;
-  CalcTicks(MaxValue(vFirst, vLast), vStep, vTop);
+  vMinimum := 0;
+  for S := 0 to FSeries.Count - 1 do
+    for I := vFirst to vLast do
+      vMinimum := Min(vMinimum, ValueAt(S, I));
+  vMaximum := MaxValue(vFirst, vLast);
+  CalcTicks(Max(vMaximum, -vMinimum), vStep, vTop);
+  vLowTick := Floor(vMinimum / vStep);
+  if vLowTick < 0 then
+    vTop := Ceil(vMaximum / vStep) * vStep;
   vTicks := Round(vTop / vStep);
+  vRange := vTop - vLowTick * vStep;
   vTextH := ACanvas.TextHeight('0');
 
   vAxisW := 0;
-  for I := 0 to vTicks do
+  for I := vLowTick to vTicks do
     vAxisW := Max(vAxisW, ACanvas.TextWidth(FormatValue(vStep * I)));
   Inc(vAxisW, ScaleValue(10));
 
@@ -481,6 +491,7 @@ begin
   if (FPlot.Width <= 0) or (FPlot.Height <= 0) then
     Exit;
   FSlot := FPlot.Width / FViewCount;
+  vZero := FPlot.Top + Round(vTop / vRange * FPlot.Height);
 
   if (FHoverIndex >= vFirst) and (FHoverIndex <= vLast) then
   begin
@@ -488,9 +499,9 @@ begin
     ACanvas.FillRect(SlotRect(FHoverIndex));
   end;
 
-  for I := 0 to vTicks do
+  for I := vLowTick to vTicks do
   begin
-    vY := FPlot.Bottom - Round(I * vStep / vTop * FPlot.Height);
+    vY := FPlot.Top + Round((vTop - I * vStep) / vRange * FPlot.Height);
     if I = 0 then
       ACanvas.Pen.Color := UiColor(urTableHeaderDivider)
     else
@@ -516,13 +527,14 @@ begin
     vLeft := FPlot.Left + (I - vFirst) * FSlot + (FSlot - vGroup) / 2;
     for S := 0 to FSeries.Count - 1 do
     begin
-      vBarH := Round(ValueAt(S, I) / vTop * FPlot.Height);
-      if (ValueAt(S, I) > 0) and (vBarH < 1) then
-        vBarH := 1;
+      vValue := ValueAt(S, I);
+      vBarH := Round(vValue / vRange * FPlot.Height);
+      if (vValue <> 0) and (vBarH = 0) then
+        vBarH := Sign(vValue);
       vBar.Left := Round(vLeft + S * (vBarW + vGap));
       vBar.Right := Max(vBar.Left + 1, Round(vLeft + S * (vBarW + vGap) + vBarW));
-      vBar.Top := FPlot.Bottom - vBarH;
-      vBar.Bottom := FPlot.Bottom;
+      vBar.Top := Min(vZero - vBarH, vZero);
+      vBar.Bottom := Max(vZero - vBarH, vZero);
       PaintBar(ACanvas, vBar, GetSeries(S).Color);
     end;
   end;

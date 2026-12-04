@@ -74,7 +74,7 @@ end;
 procedure Register;
 begin
   RegisterCustomModule(TUiForm, TCustomModule);
-  RegisterComponents('Vcl Ui', [TUiCard, TUiButton, TUiCheck, TUiEdit, TUiTimeEdit, TUiMemo, TUiSelect,
+  RegisterComponents('Vcl Ui', [TUiCard, TUiButton, TUiCheck, TUiCheckGroup, TUiEdit, TUiTimeEdit, TUiMemo, TUiSelect,
     TUiDatePicker, TUiColorPicker, TUiTable, TUiTabs, TUiListBox, TUiCheckList, TUiBarChart, TUiPlan, TUiValidationHint]);
   RegisterNoIcon([TUiTabSheet]);
   RegisterComponentEditor(TUiTabs, TUiTabsEditor);
