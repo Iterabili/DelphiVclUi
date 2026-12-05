@@ -275,12 +275,14 @@ end;
 
 procedure TUiMonthCalendar.DrawText(const ARect: TRect; const AText: string; const AColor: TColor);
 var
+  vRect: TRect;
   vText: string;
 begin
   Canvas.Font.Color := AColor;
   Canvas.Brush.Style := bsClear;
+  vRect := ARect;
   vText := AText;
-  Canvas.TextRect(ARect, vText, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix]);
+  Canvas.TextRect(vRect, vText, [tfCenter, tfVerticalCenter, tfSingleLine, tfNoPrefix]);
 end;
 
 procedure TUiMonthCalendar.Paint;
