@@ -1356,7 +1356,7 @@ end;
 
 procedure TUiSchedule.CancelDrag;
 begin
-  if FDrag = usgNone then
+  if (FDrag = usgNone) and not MouseCapture then
     Exit;
   FDrag := usgNone;
   FDragItem := nil;
@@ -1451,6 +1451,8 @@ var
   vResizeAxes: TUiScheduleAxes;
 begin
   inherited;
+  if (Button = mbLeft) and (ssDouble in Shift) then
+    Exit;
   if CanFocus then
     SetFocus;
   if Button <> mbLeft then
@@ -1496,6 +1498,8 @@ var
   vMoveAxes: TUiScheduleAxes;
 begin
   inherited;
+  if (FDrag <> usgNone) and not (ssLeft in Shift) then
+    CancelDrag;
   if FDrag = usgPendingItem then
   begin
     vMoveAxes := FDragItem.MoveAxes * FMoveAxes;
@@ -1669,10 +1673,7 @@ begin
   vColumns := FDragColumns;
   vAnchor := FDragAnchor;
   vColumn := FSelectColumn;
-  FDrag := usgNone;
-  FDragItem := nil;
-  FDragOriginalColumns := nil;
-  Invalidate;
+  CancelDrag;
   case vDrag of
     usgPendingItem:
       if (Abs(X - FDragOrigin.X) <= ScaleValue(4)) and
@@ -1703,8 +1704,8 @@ begin
   vColumn := ColumnAt(vPoint.X);
   if (vColumn < 0) or not Assigned(FOnRangeSelect) then
     Exit;
-  FDrag := usgNone;
   vStart := SnapFloor(YToTime(vPoint.Y));
+  CancelDrag;
   FOnRangeSelect(Self, vColumn, vStart, vStart + OneHour);
 end;
 
