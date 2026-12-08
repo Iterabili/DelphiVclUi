@@ -20,6 +20,7 @@ type
     ShortDetail: string;
     Hint: string;
     Highlighted: Boolean;
+    Hatched: Boolean;
     constructor Create;
     function Placed: Boolean;
   end;
@@ -88,6 +89,7 @@ type
     procedure DrawResizeGrips(const ARect: TRect);
     procedure DrawLabel(const AText: string; const ARect: TRect; const AColor: TColor; const AFlags: Cardinal);
     procedure DrawGrid(const ARect: TRect; const AScale: Double; const AOrigin: TPoint);
+    procedure DrawHatch(const ARect: TRect; const AOrigin: TPoint);
     procedure DrawItem(const AItem: TUiPlanItem; const ARect: TRect; const AScale: Double;
       const AOrigin: TPoint);
     procedure DrawInvalidPlacement(const AScale: Double; const AOrigin: TPoint);
@@ -158,7 +160,8 @@ type
 implementation
 
 uses
-  Winapi.Windows, Winapi.CommCtrl, System.Math, System.SysUtils, System.UITypes, Vcl.Forms, uUiTheme;
+  Winapi.Windows, Winapi.CommCtrl, Winapi.GDIPAPI, Winapi.GDIPOBJ, System.Math,
+  System.SysUtils, System.UITypes, Vcl.Forms, uUiTheme, uUiPaint;
 
 const
   cMinZoom = 0.25;
@@ -844,6 +847,34 @@ begin
   Result := Rect(0, 0, 0, 0);
 end;
 
+procedure TUiPlan.DrawHatch(const ARect: TRect; const AOrigin: TPoint);
+const
+  cHatchOpacity = $30000000;
+var
+  vRect: TRect;
+  vGraphics: TGPGraphics;
+  vBrush: TGPHatchBrush;
+begin
+  vRect := ARect;
+  InflateRect(vRect, -Canvas.Pen.Width, -Canvas.Pen.Width);
+  vRect := TRect.Intersect(vRect, ClientRect);
+  if vRect.IsEmpty then
+    Exit;
+  vGraphics := TGPGraphics.Create(Canvas.Handle);
+  try
+    vBrush := TGPHatchBrush.Create(HatchStyleForwardDiagonal,
+      (ToGpColor(UiColor(urText)) and $00FFFFFF) or cHatchOpacity, 0);
+    try
+      vGraphics.SetRenderingOrigin(AOrigin.X, AOrigin.Y);
+      vGraphics.FillRectangle(vBrush, vRect.Left, vRect.Top, vRect.Width, vRect.Height);
+    finally
+      vBrush.Free;
+    end;
+  finally
+    vGraphics.Free;
+  end;
+end;
+
 procedure TUiPlan.DrawItem(const AItem: TUiPlanItem; const ARect: TRect;
   const AScale: Double; const AOrigin: TPoint);
 var
@@ -870,6 +901,10 @@ begin
     Canvas.Pen.Width := ScaleValue(2);
   end;
   Canvas.Rectangle(ARect);
+  if not vGroup and AItem.ParentItem.Hatched then
+    DrawHatch(ARect, ItemRect(AItem.ParentItem, AScale, AOrigin).TopLeft)
+  else if AItem.Hatched then
+    DrawHatch(ARect, ARect.TopLeft);
   vTextColor := UiReadableText(UiColor(urText), Canvas.Brush.Color);
   if FEditable and FGridVisible then
   begin
