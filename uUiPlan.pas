@@ -3,7 +3,7 @@ unit uUiPlan;
 interface
 
 uses
-  System.Classes, System.Types, Winapi.Messages, Vcl.Controls, Vcl.Graphics;
+  System.Classes, System.Types, Winapi.Messages, Vcl.Controls, Vcl.Graphics, uUiHint;
 
 type
   TUiPlanEdge = (upeLeft, upeTop, upeRight, upeBottom);
@@ -58,7 +58,15 @@ type
     FDragScale: Double;
     FResizeEdges: TUiPlanEdges;
     FPlacementHint: string;
+    FImmediateItemHints: Boolean;
+    FItemHint: TUiHintWindow;
+    FHintItem: TUiPlanItem;
+    FHintOwner: THandle;
     FOnSelectionChanged, FOnPlacementHintChanged, FOnLayoutChanged: TNotifyEvent;
+    procedure SetImmediateItemHints(const AValue: Boolean);
+    procedure RefreshItemHint;
+    procedure UpdateItemHint(const AScreenPoint: TPoint);
+    procedure HideItemHint;
     procedure SetSource(const AValue: TUiPlanSource);
     procedure SetPlanBounds(const AValue: TRect);
     procedure SetEditable(const AValue: Boolean);
@@ -87,12 +95,16 @@ type
       const AScale: Double; const AOrigin: TPoint): TRect;
     procedure WMCaptureChanged(var AMessage: TMessage); message WM_CAPTURECHANGED;
     procedure CMHintShow(var AMessage: TCMHintShow); message CM_HINTSHOW;
+    procedure CMMouseLeave(var AMessage: TMessage); message CM_MOUSELEAVE;
+    procedure CMShowingChanged(var AMessage: TMessage); message CM_SHOWINGCHANGED;
+    procedure CMShowHintChanged(var AMessage: TMessage); message CM_SHOWHINTCHANGED;
   protected
     function GetPlanBounds: TRect; virtual;
     function GetViewport: TRect; virtual;
     function FitScale(const ABounds, AViewport: TRect): Double;
     procedure LimitPan;
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
+    procedure DestroyWnd; override;
     procedure Paint; override;
     procedure Resize; override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
@@ -126,6 +138,7 @@ type
     property ParentColor;
     property ParentFont;
     property ShowHint;
+    property ImmediateItemHints: Boolean read FImmediateItemHints write SetImmediateItemHints default False;
     property Visible;
     property Source: TUiPlanSource read FSource write SetSource;
     property Editable: Boolean read FEditable write SetEditable default False;
@@ -145,12 +158,29 @@ type
 implementation
 
 uses
-  Winapi.Windows, System.Math, System.SysUtils, System.UITypes, uUiTheme;
+  Winapi.Windows, Winapi.CommCtrl, System.Math, System.SysUtils, System.UITypes, Vcl.Forms, uUiTheme;
 
 const
   cMinZoom = 0.25;
   cMaxZoom = 16.0;
   cWheelZoom = 1.25;
+
+function ItemHintOwnerProc(AWindow: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM;
+  ASubclassId: UINT_PTR; ARefData: DWORD_PTR): LRESULT; stdcall;
+begin
+  if (AMessage = WM_NCDESTROY) or
+    ((AMessage = WM_ACTIVATE) and (LoWord(AWParam) = WA_INACTIVE)) or
+    ((AMessage = WM_ACTIVATEAPP) and (AWParam = 0)) then
+    TUiPlan(Pointer(ASubclassId)).HideItemHint;
+  Result := DefSubclassProc(AWindow, AMessage, AWParam, ALParam);
+end;
+
+function ItemHintText(const AItem: TUiPlanItem): string;
+begin
+  Result := AItem.Hint;
+  if Result = '' then
+    Result := AItem.Name;
+end;
 
 constructor TUiPlanItem.Create;
 begin
@@ -239,6 +269,7 @@ begin
   if HandleAllocated then
     LimitPan;
   Invalidate;
+  RefreshItemHint;
 end;
 
 procedure TUiPlan.SetEditable(const AValue: Boolean);
@@ -399,6 +430,7 @@ begin
   FPan.Y := FPan.Y + APoint.Y - vNewOrigin.Y - (APoint.Y - vOldOrigin.Y) * vNewScale / vOldScale;
   LimitPan;
   Invalidate;
+  RefreshItemHint;
 end;
 
 procedure TUiPlan.ZoomBy(const AFactor: Double);
@@ -415,6 +447,7 @@ begin
   FPan.Y := FPan.Y + ADY;
   LimitPan;
   Invalidate;
+  RefreshItemHint;
 end;
 
 procedure TUiPlan.ResetView;
@@ -422,6 +455,7 @@ begin
   FZoom := 1;
   FPan := PointF(0, 0);
   Invalidate;
+  RefreshItemHint;
 end;
 
 procedure TUiPlan.FocusRect(const ARect: TRect);
@@ -443,6 +477,7 @@ begin
     vViewportCenter.Y - vOrigin.Y - vTargetCenter.Y * vScale);
   LimitPan;
   Invalidate;
+  RefreshItemHint;
 end;
 
 procedure TUiPlan.Resize;
@@ -451,6 +486,7 @@ begin
   if (FZoom > 0) and HandleAllocated then
     LimitPan;
   Invalidate;
+  RefreshItemHint;
 end;
 
 procedure TUiPlan.SetSelectedItem(const AItem: TUiPlanItem);
@@ -591,18 +627,131 @@ var
   vScale: Double;
 begin
   AMessage.Result := 1;
-  if FEditable then
+  if FEditable or FImmediateItemHints then
     Exit;
   vCursor := AMessage.HintInfo.CursorPos;
   vItem := ItemAt(vCursor.X, vCursor.Y);
   if not Assigned(vItem) then
     Exit;
-  AMessage.HintInfo.HintStr := vItem.Hint;
-  if AMessage.HintInfo.HintStr = '' then
-    AMessage.HintInfo.HintStr := vItem.Name;
+  AMessage.HintInfo.HintStr := ItemHintText(vItem);
   Projection(vScale, vOrigin);
   AMessage.HintInfo.CursorRect := ItemRect(vItem, vScale, vOrigin);
   AMessage.Result := 0;
+end;
+
+procedure TUiPlan.SetImmediateItemHints(const AValue: Boolean);
+begin
+  if FImmediateItemHints = AValue then
+    Exit;
+  FImmediateItemHints := AValue;
+  if FImmediateItemHints then
+    RefreshItemHint
+  else
+    HideItemHint;
+end;
+
+procedure TUiPlan.RefreshItemHint;
+var
+  vPoint: TPoint;
+begin
+  if FImmediateItemHints and GetCursorPos(vPoint) then
+    UpdateItemHint(vPoint);
+end;
+
+procedure TUiPlan.UpdateItemHint(const AScreenPoint: TPoint);
+var
+  vForm: TCustomForm;
+  vPoint: TPoint;
+  vItem: TUiPlanItem;
+  vText: string;
+  vWorkArea, vBounds: TRect;
+  vX, vY, vGap: Integer;
+begin
+  if FEditable or FPanning or not ShowHint or not Application.ShowHint or
+    not Showing or not Enabled or not HandleAllocated or
+    (ComponentState * [csLoading, csDesigning, csDestroying] <> []) then
+  begin
+    HideItemHint;
+    Exit;
+  end;
+  vForm := GetParentForm(Self);
+  if not Assigned(vForm) or not vForm.HandleAllocated or
+    (GetForegroundWindow <> vForm.Handle) or (FindDragTarget(AScreenPoint, False) <> Self) then
+  begin
+    HideItemHint;
+    Exit;
+  end;
+  vPoint := ScreenToClient(AScreenPoint);
+  vItem := ItemAt(vPoint.X, vPoint.Y);
+  vText := '';
+  if Assigned(vItem) then
+    vText := ItemHintText(vItem);
+  if vText = '' then
+  begin
+    HideItemHint;
+    Exit;
+  end;
+  if FHintOwner <> vForm.Handle then
+  begin
+    HideItemHint;
+    if not SetWindowSubclass(vForm.Handle, ItemHintOwnerProc, UINT_PTR(Self), 0) then
+      Exit;
+    FHintOwner := vForm.Handle;
+  end;
+  if (FHintItem = vItem) and (FItemHint.Caption = vText) then
+    Exit;
+  if not Assigned(FItemHint) then
+    FItemHint := TUiHintWindow.Create(Self);
+  FItemHint.ParentWindow := FHintOwner;
+  vWorkArea := Screen.MonitorFromPoint(AScreenPoint).WorkareaRect;
+  vBounds := FItemHint.CalcHintRect(Min(vWorkArea.Width, ScaleValue(420)), vText, nil);
+  vBounds.Bottom := Min(vBounds.Height, vWorkArea.Height);
+  vGap := ScaleValue(16);
+  vX := EnsureRange(AScreenPoint.X, vWorkArea.Left, Max(vWorkArea.Left, vWorkArea.Right - vBounds.Width));
+  vY := AScreenPoint.Y + vGap;
+  if vY + vBounds.Height > vWorkArea.Bottom then
+    vY := AScreenPoint.Y - vBounds.Height - vGap;
+  vY := EnsureRange(vY, vWorkArea.Top, vWorkArea.Bottom - vBounds.Height);
+  OffsetRect(vBounds, vX, vY);
+  FItemHint.ShowAt(vBounds, vText);
+  FHintItem := vItem;
+end;
+
+procedure TUiPlan.HideItemHint;
+begin
+  if FHintOwner = 0 then
+    Exit;
+  RemoveWindowSubclass(FHintOwner, ItemHintOwnerProc, UINT_PTR(Self));
+  FHintOwner := 0;
+  FHintItem := nil;
+  if Assigned(FItemHint) and FItemHint.HandleAllocated then
+    ShowWindow(FItemHint.Handle, SW_HIDE);
+end;
+
+procedure TUiPlan.CMMouseLeave(var AMessage: TMessage);
+begin
+  inherited;
+  HideItemHint;
+end;
+
+procedure TUiPlan.CMShowingChanged(var AMessage: TMessage);
+begin
+  inherited;
+  if not Showing then
+    HideItemHint;
+end;
+
+procedure TUiPlan.CMShowHintChanged(var AMessage: TMessage);
+begin
+  inherited;
+  if not ShowHint then
+    HideItemHint;
+end;
+
+procedure TUiPlan.DestroyWnd;
+begin
+  HideItemHint;
+  inherited;
 end;
 
 procedure TUiPlan.DrawLabel(const AText: string; const ARect: TRect; const AColor: TColor;
@@ -843,6 +992,7 @@ begin
       FPanStart := Point(X, Y);
       FPreviousCursor := Cursor;
       FPanning := True;
+      HideItemHint;
       Cursor := crSizeAll;
       MouseCapture := True;
     end;
@@ -883,7 +1033,9 @@ begin
     if Assigned(FDragItem) then
       UpdateDrag(X, Y)
     else if FEditable then
-      UpdateResizeCursor(Point(X, Y));
+      UpdateResizeCursor(Point(X, Y))
+    else if FImmediateItemHints then
+      UpdateItemHint(ClientToScreen(Point(X, Y)));
 end;
 
 procedure TUiPlan.UpdateResizeCursor(const APoint: TPoint);
@@ -918,6 +1070,7 @@ begin
   begin
     StopPanning;
     MouseCapture := False;
+    RefreshItemHint;
     Exit;
   end;
   if (Button = mbLeft) and Assigned(FDragItem) then

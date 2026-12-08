@@ -19,6 +19,7 @@ type
   public
     function CalcHintRect(MaxWidth: Integer; const AHint: string; AData: TCustomData): TRect; override;
     procedure ActivateHint(Rect: TRect; const AHint: string); override;
+    procedure ShowAt(const ABounds: TRect; const AText: string);
   end;
 
   TUiValidationHint = class(TComponent)
@@ -79,6 +80,15 @@ procedure TUiHintWindow.ActivateHint(Rect: TRect; const AHint: string);
 begin
   inherited;
   ApplyRegion;
+end;
+
+procedure TUiHintWindow.ShowAt(const ABounds: TRect; const AText: string);
+begin
+  Caption := AText;
+  SetWindowPos(Handle, HWND_TOP, ABounds.Left, ABounds.Top, ABounds.Width, ABounds.Height,
+    SWP_NOACTIVATE or SWP_NOOWNERZORDER or SWP_SHOWWINDOW);
+  ApplyRegion;
+  Invalidate;
 end;
 
 procedure TUiHintWindow.Resize;
